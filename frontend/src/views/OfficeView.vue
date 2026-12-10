@@ -33,6 +33,8 @@ const desks = computed(() =>
     .map(user => ({ user, model: buildDeskModel(user.id, office.sessions.values(), office.subagents.values()) })),
 )
 
+const appVersion = __APP_VERSION__
+
 const task = (s: SessionView) => [s.folder, s.branch].filter(Boolean).join(' · ') || s.sessionId
 
 const sceneHost = ref<HTMLElement>()
@@ -150,6 +152,7 @@ onUnmounted(() => {
 
     <footer>
       Modele 3D: <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">Kenney</a> (CC0)
+      <span class="version">· wersja {{ appVersion }}</span>
     </footer>
   </main>
 </template>
