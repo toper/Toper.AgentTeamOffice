@@ -241,6 +241,76 @@ public class AdminTests
         Assert.Equal(id, removedUser.GetProperty("userId").GetInt32());
     }
 
+    private static async Task<(HubConnection Connection, Dictionary<string, Channel<JsonElement>> Channels)> ConnectHubAsync(
+        TestApp app, params string[] methods)
+    {
+        var login = await app.CreateHttpsClient().PostAsJsonAsync("/api/auth/login",
+            new { login = TestUsers.AdminLogin, password = TestUsers.AdminPassword });
+        var cookie = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(c => c.Split(';')[0]));
+        var connection = new HubConnectionBuilder()
+            .WithUrl(app.Server.BaseAddress + "hubs/office", o =>
+            {
+                o.HttpMessageHandlerFactory = _ => app.Server.CreateHandler();
+                o.Transports = HttpTransportType.LongPolling;
+                o.Headers["Cookie"] = cookie;
+            })
+            .Build();
+        var channels = new Dictionary<string, Channel<JsonElement>>();
+        foreach (var method in methods)
+        {
+            var channel = Channel.CreateUnbounded<JsonElement>();
+            channels[method] = channel;
+            connection.On<JsonElement>(method, p => channel.Writer.TryWrite(p));
+        }
+        await connection.StartAsync();
+        return (connection, channels);
+    }
+
+    [Fact]
+    public async Task Removing_desk_removes_user_and_sessions_from_office()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await CreateAsync(admin, NewUser("ala", desk: 2));
+        var ingest = await IngestClientAsync(app, id);
+        Assert.Equal(HttpStatusCode.Accepted, (await ingest.PostAsync(IngestUrl, Body(ReadEvent))).StatusCode);
+        var (connection, ch) = await ConnectHubAsync(app, "sessionRemoved", "userRemoved");
+        await using var _c = connection;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Update(desk: null))).StatusCode);
+
+        Assert.DoesNotContain(app.Services.GetRequiredService<OfficeState>().Live().Item1, s => s.UserId == id);
+        Assert.Equal($"{id}:s1", (await NextAsync(ch["sessionRemoved"], app)).GetProperty("key").GetString());
+        Assert.Equal(id, (await NextAsync(ch["userRemoved"], app)).GetProperty("userId").GetInt32());
+    }
+
+    [Fact]
+    public async Task Editing_visible_user_broadcasts_userUpdated()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await CreateAsync(admin, NewUser("ala", desk: 2));
+        var (connection, ch) = await ConnectHubAsync(app, "userUpdated");
+        await using var _c = connection;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Update(desk: 2, color: "#AABBCC"))).StatusCode);
+
+        var payload = await NextAsync(ch["userUpdated"], app);
+        Assert.Equal(id, payload.GetProperty("id").GetInt32());
+        Assert.Equal("#AABBCC", payload.GetProperty("color").GetString());
+    }
+
+    [Fact]
+    public async Task Unknown_ids_return_404()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync("/api/admin/keys/9999")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PutAsJsonAsync("/api/admin/users/9999", Update())).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/api/admin/users/9999/reset-password", new { password = "NoweHaslo12345" })).StatusCode);
+    }
+
     private static async Task<JsonElement> NextAsync(Channel<JsonElement> channel, TestApp app)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
