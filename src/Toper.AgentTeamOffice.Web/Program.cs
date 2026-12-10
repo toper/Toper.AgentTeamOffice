@@ -1,3 +1,5 @@
+using System.Net;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Toper.AgentTeamOffice.Web;
@@ -12,6 +14,8 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSingleton(sp => OfficeOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton(TimeProvider.System);
+// Behind a reverse proxy: trust X-Forwarded-For/Proto only from ATO_KNOWN_PROXIES (IPs and CIDRs; default: loopback only).
+builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<OfficeOptions>(ConfigureForwardedHeaders);
 builder.Services.AddHealthChecks();
 builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlite(AppDbContext.ConnectionString(sp.GetRequiredService<OfficeOptions>().DataDir)));
@@ -42,6 +46,9 @@ await app.Services.GetRequiredService<UserDirectory>().ReloadAsync();
 // The SPA (frontend build output in wwwroot, git-ignored) is optional: without it the API still runs.
 // Checked through the file provider (not Directory.Exists): the host may create an empty web root,
 // and in Development files can come from the static web assets manifest.
+app.UseForwardedHeaders();
+if (!app.Environment.IsDevelopment()) app.UseHsts();
+
 var hasSpa = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
 if (hasSpa)
 {
@@ -70,5 +77,29 @@ if (hasSpa)
 }
 
 app.Run();
+
+static void ConfigureForwardedHeaders(ForwardedHeadersOptions forwarded, OfficeOptions office)
+{
+    forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    if (office.KnownProxies.Length == 0) return; // framework default: only loopback is trusted
+
+    forwarded.KnownProxies.Clear();
+    forwarded.KnownIPNetworks.Clear();
+    foreach (var entry in office.KnownProxies)
+    {
+        if (entry.Contains('/'))
+        {
+            if (!System.Net.IPNetwork.TryParse(entry, out var network))
+                throw new InvalidOperationException($"ATO_KNOWN_PROXIES: invalid CIDR '{entry}'.");
+            forwarded.KnownIPNetworks.Add(network);
+        }
+        else
+        {
+            if (!IPAddress.TryParse(entry, out var address))
+                throw new InvalidOperationException($"ATO_KNOWN_PROXIES: invalid IP address '{entry}'.");
+            forwarded.KnownProxies.Add(address);
+        }
+    }
+}
 
 public partial class Program;

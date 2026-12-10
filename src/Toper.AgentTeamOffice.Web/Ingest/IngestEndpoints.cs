@@ -30,8 +30,14 @@ public static class IngestEndpoints
         FailedAuthLimiter failedAuth,
         OfficeState office,
         IOfficeSink sink,
-        TimeProvider time)
+        TimeProvider time,
+        IWebHostEnvironment env)
     {
+        // The Bearer key must never travel in cleartext. Behind a TLS-terminating proxy the scheme comes from
+        // X-Forwarded-Proto, honoured only from ATO_KNOWN_PROXIES (see Program.cs).
+        if (!env.IsDevelopment() && !ctx.Request.IsHttps)
+            return Results.BadRequest(new { error = "HTTPS wymagany" });
+
         var ip = ctx.Connection.RemoteIpAddress;
         if (failedAuth.IsBlocked(ip?.ToString() ?? "unknown"))
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);

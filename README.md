@@ -20,6 +20,7 @@
 [Jak to działa](#-jak-to-działa) •
 [Prywatność](#-prywatność-przede-wszystkim) •
 [Architektura](#-architektura) •
+[Wdrożenie](#-wdrożenie) •
 [Plan prac](#-plan-prac) •
 [Dokumentacja](#-dokumentacja)
 
@@ -141,6 +142,86 @@ flowchart LR
 | Hook | PowerShell 5.1+ (Windows) / bash + curl + jq lub python3 (macOS, Linux) |
 | Wdrożenie | jeden obraz Docker, stack w Portainerze, nginx jako reverse proxy |
 
+## 🚀 Wdrożenie
+
+Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na wolumenie `/data`). Przed nią stoi reverse proxy z TLS, bo serwer **odrzuca ingest po zwykłym HTTP** (klucze API nie mogą iść otwartym tekstem).
+
+### Stack w Portainerze (obraz budowany na hoście)
+
+1. W Portainerze: **Stacks → Add stack → Repository**. Podaj adres repozytorium, gałąź i *Compose path* `deploy/docker-compose.yml`.
+2. W **Environment variables** ustaw:
+
+   | Zmienna | Znaczenie | Domyślnie |
+   |---|---|---|
+   | `ATO_ADMIN_LOGIN` | login pierwszego admina (**wymagane**) | – |
+   | `ATO_ADMIN_PASSWORD` | hasło pierwszego admina (**wymagane**) | – |
+   | `ATO_PUBLIC_URL` | publiczny adres https biura, trafia do konfiguracji hooków | `https://gatherclaude.toper.pl` |
+   | `ATO_KNOWN_PROXIES` | adresy IP lub sieci CIDR reverse proxy, po przecinku (patrz niżej) | puste (tylko loopback) |
+   | `ATO_HOST_PORT` | port hosta, na który mapowany jest port 8080 kontenera | `8086` |
+   | `ATO_DESK_COUNT` | liczba biurek w biurze | `12` |
+
+3. **Deploy the stack.** Portainer zbuduje obraz `agent-team-office:latest` z `deploy/Dockerfile` i uruchomi usługę z `restart: unless-stopped` oraz wolumenem `agent-team-office-data`. Stan zdrowia widać w Portainerze (healthcheck na `/healthz`).
+4. Wejdź na adres biura i zaloguj się kontem z `ATO_ADMIN_LOGIN` / `ATO_ADMIN_PASSWORD`. Konto admina powstaje przy pierwszym starcie; zmiana tych zmiennych później **nie** zmienia istniejącego konta. Hasło zmienisz w „Mój profil”. W panelu „Admin” dodaj konta kolegom i przypisz im biurka.
+
+Bez Portainera: `docker compose -f deploy/docker-compose.yml up -d --build` (zmienne w pliku `.env` obok pliku compose, nie commituj go) albo samo `docker build -f deploy/Dockerfile -t agent-team-office .` i `docker run` z `-v dane:/data -p 8086:8080`.
+
+### Reverse proxy: Nginx Proxy Manager
+
+Dla domeny `gatherclaude.toper.pl` i hosta ze stackiem `192.168.7.20`:
+
+1. **Proxy Hosts → Add Proxy Host**: *Domain Names* `gatherclaude.toper.pl`, *Scheme* `http`, *Forward Hostname / IP* `192.168.7.20`, *Forward Port* `8086`.
+2. Włącz **Websockets Support** (SignalR) i **Block Common Exploits**.
+3. Zakładka **SSL**: certyfikat Let's Encrypt, **Force SSL**, najlepiej też HTTP/2 i HSTS.
+4. Zakładka **Advanced**, **wyłącznie**:
+
+   ```nginx
+   proxy_read_timeout 3600s;
+   ```
+
+   > ⚠️ Nie dopisuj tu `proxy_http_version`, `Upgrade`, `Connection`, `Host` ani `X-Forwarded-*`. NPM ustawia je sam, a duplikaty powodują błąd konfiguracji nginx.
+
+5. Ustaw `ATO_KNOWN_PROXIES` na adres maszyny z NPM **tak, jak widzi go kontener** (patrz niżej).
+
+### `ATO_KNOWN_PROXIES`: skąd serwer wie, że jest za HTTPS
+
+TLS kończy się na proxy, więc do kontenera przychodzi zwykły HTTP z nagłówkami `X-Forwarded-For` i `X-Forwarded-Proto`. Serwer wierzy im **tylko** od adresów z `ATO_KNOWN_PROXIES` (lista adresów IP i/lub sieci CIDR, po przecinku, np. `192.168.7.10` albo `192.168.7.10,172.18.0.0/16`). Bez tego ingest dostaje `400 HTTPS wymagany`, a logowanie widzi wszystkich klientów pod jednym adresem.
+
+Przy mostku Dockera (NAT) adres źródłowy bywa adresem bramy sieci (np. `172.17.0.1` albo `172.18.0.1`), a nie IP maszyny z NPM. Jak sprawdzić: po wdrożeniu wywołaj `curl -i -X POST https://gatherclaude.toper.pl/api/v1/events`. Odpowiedź `401` oznacza, że proxy jest zaufane (brak klucza), a `400 HTTPS wymagany` że nie jest. Przy 400 dopisz do `ATO_KNOWN_PROXIES` sieć mostka Dockera (`docker network inspect <sieć>` pokaże podsieć i bramę), najwygodniej całą podsieć w CIDR.
+
+### Zwykły nginx
+
+Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB dla ingestu) jest w [`deploy/nginx/agent-team-office.conf`](deploy/nginx/agent-team-office.conf). Kontener musi być w tej samej sieci Dockera co nginx, a `ATO_KNOWN_PROXIES` ustawiasz na adres lub sieć nginx.
+
+### Kopia zapasowa i aktualizacja
+
+- Cały stan (konta, hashe kluczy, ustawienia biurek) to jeden plik `agentteamoffice.db` w wolumenie `agent-team-office-data` (w kontenerze `/data`). Kopia: `docker run --rm -v agent-team-office-data:/data -v "$PWD":/backup alpine cp /data/agentteamoffice.db /backup/` (najlepiej przy zatrzymanym kontenerze; pliki `-wal` i `-shm` kopiuj razem z bazą, jeśli istnieją).
+- Stan biura na żywo (kto gdzie siedzi) jest w pamięci i nie jest zapisywany: po restarcie biuro wypełnia się od nowych zdarzeń.
+- Aktualizacja: w Portainerze **Pull and redeploy** (z opcją przebudowania obrazu). Wolumen zostaje.
+
+## 🧑‍💻 Instrukcja dla członka zespołu
+
+1. Dostań od admina **login i hasło** i zaloguj się na stronie biura.
+2. Wejdź w **Mój profil**, utwórz **klucz** (pokazany jest tylko raz) i wybierz system (Windows albo macOS/Linux). Strona wygeneruje fragment `settings.json` i link do skryptu hooka.
+3. Pobierz skrypt (`ato-hook.ps1` albo `ato-hook.sh`) do `~/.claude/hooks/` (Windows: `C:\Users\<UŻYTKOWNIK>\.claude\hooks\`). Wersja bash wymaga `curl` oraz `jq` albo `python3`.
+4. Scal wygenerowany fragment z `~/.claude/settings.json`: wpisy z `env` (adres i klucz) oraz `hooks` dopisz do istniejących, nie usuwając własnych hooków. Na Windowsie zamień `<UŻYTKOWNIK>` na nazwę swojego konta.
+5. **Uruchom ponownie Claude Code.** Po pierwszej akcji agenta Twoja postać pojawi się przy biurku.
+
+Hook działa asynchronicznie i milczy przy błędach, więc wyłączony serwer nie spowalnia Claude Code. Klucz możesz w każdej chwili unieważnić w „Mój profil”.
+
+Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, ostatni człon katalogu, gałąź, tytuł sesji) i nic poza nią.
+
+## 🔬 Zweryfikowane pola
+
+Zachowanie Claude Code, na którym opiera się hook, ma być potwierdzone na żywej instancji. **Stan: jeszcze niezweryfikowane na żywym Claude Code** (testy automatyczne używają zrzutów zdarzeń z dokumentacji). Do sprawdzenia i wpisania tutaj:
+
+| Pytanie | Wynik |
+|---|---|
+| (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | do weryfikacji |
+| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł, nigdy fragment promptu) | do weryfikacji |
+| (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | do weryfikacji |
+| (d) Jakie wartości przyjmuje `notification_type` | do weryfikacji |
+| (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | do weryfikacji |
+
 ## 🗺️ Plan prac
 
 Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo) oraz **scena 3D biura**. Następne: **postacie** i **wdrożenie**.
@@ -170,7 +251,7 @@ Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 - 🧭 [Plan implementacji](docs/superpowers/plans/2026-12-10-agent-team-office.md): zadania krok po kroku
 - 🎨 [Szkice stylu biura](docs/superpowers/specs/assets/2026-12-10-szkice-stylu-biura.html): wybrany wariant B
 
-Instrukcje wdrożenia i podłączenia Claude Code pojawią się tutaj razem z pierwszą działającą wersją.
+🚀 [Wdrożenie](#-wdrożenie) i 🧑‍💻 [instrukcja dla członka zespołu](#-instrukcja-dla-członka-zespołu): kroki w tym pliku.
 
 ## 🙏 Inspiracje
 
