@@ -35,8 +35,11 @@ const MAX_ZOOM = 3
 const IDLE_FPS = 24
 /** When everyone is settled (no walking, no smoothed change due), in-place clips run at this rate. */
 const SETTLED_FPS = 8
-/** Longest step fed to animations after a pause (e.g. a frame dropped by the browser). */
-const MAX_FRAME_SECONDS = 0.1
+/**
+ * Longest step fed to animations after a pause (e.g. a frame dropped by the browser). Must exceed the
+ * slowest regular frame interval (1 / SETTLED_FPS), or settled animations would run slower than real time.
+ */
+const MAX_FRAME_SECONDS = 2.5 / SETTLED_FPS
 /** Below this zoom the labels show less (no title lines, no subagent names): CSS class `far`. */
 const FAR_ZOOM = 1.5
 /** Below this zoom subagent name tags are hidden (CSS class `compact`), so the arc stays readable. */
