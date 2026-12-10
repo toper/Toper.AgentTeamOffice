@@ -176,4 +176,61 @@ public class ApiKeyTests
 
         Assert.Null(await keys.ResolveAsync(plaintext));
     }
+
+    [Fact]
+    public async Task Revocation_during_resolve_is_not_cached()
+    {
+        var (app, keys, userId) = Setup();
+        using var _ = app;
+        var (entity, plaintext) = await keys.CreateAsync(userId, "laptop");
+        keys.AfterDbChecksForTest = async () =>
+        {
+            keys.AfterDbChecksForTest = null;
+            await keys.RevokeAsync(entity.Id); // revoke + invalidate between DB read and cache publish
+        };
+
+        Assert.NotNull(await keys.ResolveAsync(plaintext)); // valid when it was read
+
+        Assert.Null(await keys.ResolveAsync(plaintext)); // the stale result must not have been cached
+    }
+
+    [Fact]
+    public async Task Expired_cache_entries_are_evicted()
+    {
+        var (app, keys, userId) = Setup();
+        using var _ = app;
+        var (_, first) = await keys.CreateAsync(userId, "a");
+        var (_, second) = await keys.CreateAsync(userId, "b");
+        await keys.ResolveAsync(first);
+        await keys.ResolveAsync(second);
+        Assert.Equal(2, keys.CacheCount);
+
+        app.Time.Advance(TimeSpan.FromSeconds(31));
+        Assert.Null(await keys.ResolveAsync("ato_zzzzzzzz_" + new string('x', 43)));
+
+        Assert.Equal(0, keys.CacheCount);
+    }
+
+    [Fact]
+    public async Task Concurrent_resolves_write_LastUsedAt_once()
+    {
+        var (app, keys, userId) = Setup();
+        using var _ = app;
+        var other = ActivatorUtilities.CreateInstance<ApiKeyService>(app.Services); // separate cache, same DB
+        var (entity, plaintext) = await keys.CreateAsync(userId, "laptop");
+        var firstReadAt = app.Time.GetUtcNow();
+        keys.AfterDbChecksForTest = async () =>
+        {
+            keys.AfterDbChecksForTest = null;
+            app.Time.Advance(TimeSpan.FromSeconds(1));
+            Assert.NotNull(await other.ResolveAsync(plaintext)); // wins the race and writes LastUsedAt
+        };
+
+        Assert.NotNull(await keys.ResolveAsync(plaintext));
+
+        using var scope = app.Services.CreateScope();
+        var lastUsed = (await scope.ServiceProvider.GetRequiredService<AppDbContext>()
+            .ApiKeys.AsNoTracking().SingleAsync(k => k.Id == entity.Id)).LastUsedAt;
+        Assert.Equal(firstReadAt + TimeSpan.FromSeconds(1), lastUsed); // the slower resolve did not overwrite it
+    }
 }
