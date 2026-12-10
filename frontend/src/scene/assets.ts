@@ -134,14 +134,11 @@ function instance(template: ModelTemplate, recolor?: Recolor): Object3D {
 
 let assetsPromise: Promise<OfficeAssets> | undefined
 
-/** Loads the office models once (cached); characters other than the first load on demand. */
+/** Loads the office furniture once (cached). Characters are not part of it: `assets.character()` loads them on demand. */
 export function loadAssets(): Promise<OfficeAssets> {
   if (!assetsPromise) {
     const names = Object.keys(FURNITURE) as FurnitureName[]
-    assetsPromise = Promise.all([
-      ...names.map(n => loadModel(`${MODELS_URL}/furniture/${FURNITURE[n]}.glb`)),
-      character(CHARACTERS[0]),
-    ]).then(loaded => {
+    assetsPromise = Promise.all(names.map(n => loadModel(`${MODELS_URL}/furniture/${FURNITURE[n]}.glb`))).then(loaded => {
       const furniture = {} as Record<FurnitureName, ModelTemplate>
       names.forEach((n, i) => (furniture[n] = loaded[i]))
       return {
