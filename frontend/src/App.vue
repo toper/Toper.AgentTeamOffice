@@ -13,6 +13,12 @@ const auth = useAuthStore()
 </template>
 
 <style>
+/* App shell: top bar, then the page filling the rest of the window (the office scene uses it). */
+#app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
 body {
   margin: 0;
   font-family: system-ui, sans-serif;

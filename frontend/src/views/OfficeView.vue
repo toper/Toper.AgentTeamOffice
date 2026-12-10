@@ -5,6 +5,7 @@ import { connectOffice, type OfficeConnection } from '../api/officeHub'
 import type { ActorState, SessionView, UserView } from '../api/types'
 import { buildDeskModel } from '../office/deskModel'
 import { computeLayout } from '../scene/layout'
+import { retryWithBackoff } from '../scene/retry'
 import type { OfficeScene } from '../scene/OfficeScene'
 import { redirectToLoginIfLoggedOut } from '../sessionLost'
 import { useAuthStore } from '../stores/auth'
@@ -37,9 +38,13 @@ const desks = computed(() =>
 const task = (s: SessionView) => [s.folder, s.branch].filter(Boolean).join(' · ') || s.sessionId
 
 const sceneHost = ref<HTMLElement>()
-const sceneFailed = ref(false)
+/** Set while the scene cannot be shown: the text list becomes visible with this message. */
+const sceneError = ref<string | null>(null)
 let scene: OfficeScene | undefined
 let mounted = false
+const stopRetries = new AbortController()
+/** Model loading is retried after 5 s, 15 s, then every 60 s. */
+const MODEL_RETRY_DELAYS = [5_000, 15_000, 60_000]
 let stopWatchers: (() => void)[] = []
 
 const deskOwners = computed(() => {
@@ -60,9 +65,10 @@ async function startScene() {
     scene = new OfficeScene(sceneHost.value)
   } catch (error) {
     console.error('Nie udało się uruchomić sceny 3D.', error)
-    sceneFailed.value = true
+    sceneError.value = 'Nie udało się uruchomić widoku 3D – poniżej stan biura w formie listy.'
     return
   }
+  const sceneRef = scene
   stopWatchers = [
     watch(
       () => office.deskCount,
@@ -74,6 +80,11 @@ async function startScene() {
     ),
     watch(deskOwners, syncOwners),
   ]
+  const loaded = await retryWithBackoff(() => sceneRef.loadModels(), MODEL_RETRY_DELAYS, stopRetries.signal, (_, error) => {
+    console.error('Nie udało się wczytać modeli 3D biura.', error)
+    sceneError.value = 'Nie udało się wczytać modeli biura — widok uproszczony.'
+  })
+  if (loaded) sceneError.value = null
 }
 
 let connection: OfficeConnection | undefined
@@ -84,6 +95,7 @@ onMounted(() => {
 })
 onUnmounted(() => {
   mounted = false
+  stopRetries.abort()
   void connection?.stop()
   for (const stop of stopWatchers) stop()
   scene?.dispose()
@@ -101,10 +113,10 @@ onUnmounted(() => {
       </span>
     </header>
 
-    <div v-show="!sceneFailed" ref="sceneHost" class="scene" aria-hidden="true"></div>
-    <p v-if="sceneFailed" class="error">Nie udało się uruchomić widoku 3D – poniżej stan biura w formie listy.</p>
+    <div v-show="!sceneError" ref="sceneHost" class="scene" aria-hidden="true"></div>
+    <p v-if="sceneError" class="error" role="status">{{ sceneError }}</p>
 
-    <section :class="{ 'visually-hidden': !sceneFailed }" aria-label="Stan biura">
+    <section :class="{ 'visually-hidden': !sceneError }" aria-label="Stan biura">
       <p v-if="desks.length === 0">Nikt nie ma jeszcze przypisanego biurka.</p>
       <ul class="desks">
         <li v-for="{ user, model } in desks" :key="user.id">
@@ -141,7 +153,8 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
-  height: calc(100vh - 3.5rem);
+  flex: 1;
+  min-height: 0;
   box-sizing: border-box;
 }
 .scene {

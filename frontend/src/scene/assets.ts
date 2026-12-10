@@ -55,15 +55,16 @@ export interface OfficeAssets {
 }
 
 const loader = new GLTFLoader()
-const gltfCache = new Map<string, Promise<GLTF>>()
+/** Normalised templates per URL: a retry after a partial failure reuses the ones already loaded. */
+const modelCache = new Map<string, Promise<CharacterTemplate>>()
 
-function loadGltf(url: string): Promise<GLTF> {
-  let promise = gltfCache.get(url)
+function loadModel(url: string): Promise<CharacterTemplate> {
+  let promise = modelCache.get(url)
   if (!promise) {
-    promise = loader.loadAsync(url)
+    promise = loader.loadAsync(url).then(gltf => ({ ...normalise(gltf), animations: gltf.animations }))
     // A failed load is not cached, so a later call can retry.
-    promise.catch(() => gltfCache.delete(url))
-    gltfCache.set(url, promise)
+    promise.catch(() => modelCache.delete(url))
+    modelCache.set(url, promise)
   }
   return promise
 }
@@ -86,20 +87,7 @@ function normalise(gltf: GLTF): ModelTemplate {
   return { root, size: box.getSize(new Vector3()) }
 }
 
-const characterCache = new Map<CharacterName, Promise<CharacterTemplate>>()
-
-function character(name: CharacterName): Promise<CharacterTemplate> {
-  let promise = characterCache.get(name)
-  if (!promise) {
-    promise = loadGltf(`${MODELS_URL}/characters/character-${name}.glb`).then(gltf => ({
-      ...normalise(gltf),
-      animations: gltf.animations,
-    }))
-    promise.catch(() => characterCache.delete(name))
-    characterCache.set(name, promise)
-  }
-  return promise
-}
+const character = (name: CharacterName) => loadModel(`${MODELS_URL}/characters/character-${name}.glb`)
 
 let assetsPromise: Promise<OfficeAssets> | undefined
 
@@ -108,10 +96,11 @@ export function loadAssets(): Promise<OfficeAssets> {
   if (!assetsPromise) {
     const names = Object.keys(FURNITURE) as FurnitureName[]
     assetsPromise = Promise.all([
-      ...names.map(n => loadGltf(`${MODELS_URL}/furniture/${FURNITURE[n]}.glb`).then(normalise)),
+      ...names.map(n => loadModel(`${MODELS_URL}/furniture/${FURNITURE[n]}.glb`)),
       character(CHARACTERS[0]),
     ]).then(([...loaded]) => {
-      const furniture = Object.fromEntries(names.map((n, i) => [n, loaded[i]])) as Record<FurnitureName, ModelTemplate>
+      const furniture = {} as Record<FurnitureName, ModelTemplate>
+      names.forEach((n, i) => (furniture[n] = loaded[i]))
       return {
         furniture,
         instance: name => furniture[name].root.clone(),

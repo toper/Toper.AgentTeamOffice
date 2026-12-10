@@ -94,11 +94,15 @@ export class OfficeScene {
 
     const canvas = this.renderer.domElement
     canvas.style.display = 'block'
+    // Absolute, so the canvas never props up the container it is sized from.
+    canvas.style.position = 'absolute'
+    canvas.style.inset = '0'
     canvas.style.touchAction = 'none'
     canvas.addEventListener('pointerdown', this.onPointerDown)
     canvas.addEventListener('pointermove', this.onPointerMove)
     canvas.addEventListener('pointerup', this.onPointerUp)
     canvas.addEventListener('pointercancel', this.onPointerUp)
+    canvas.addEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
     document.addEventListener('visibilitychange', this.onVisibilityChange)
 
@@ -106,15 +110,14 @@ export class OfficeScene {
     this.resizeObserver.observe(container)
     this.resize()
     this.start()
+  }
 
-    loadAssets().then(
-      assets => {
-        if (this.disposed) return
-        this.assets = assets
-        this.rebuild()
-      },
-      error => console.error('Nie udało się wczytać modeli 3D biura.', error),
-    )
+  /** Loads the 3D models and fills the room; rejects when they cannot be loaded (callers may retry). */
+  async loadModels(): Promise<void> {
+    const assets = await loadAssets()
+    if (this.disposed) return
+    this.assets = assets
+    this.rebuild()
   }
 
   setLayout(layout: OfficeLayout) {
@@ -147,7 +150,16 @@ export class OfficeScene {
     cancelAnimationFrame(this.frame)
     this.resizeObserver.disconnect()
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
+    const canvas = this.renderer.domElement
+    canvas.removeEventListener('pointerdown', this.onPointerDown)
+    canvas.removeEventListener('pointermove', this.onPointerMove)
+    canvas.removeEventListener('pointerup', this.onPointerUp)
+    canvas.removeEventListener('pointercancel', this.onPointerUp)
+    canvas.removeEventListener('lostpointercapture', this.onLostPointerCapture)
+    canvas.removeEventListener('wheel', this.onWheel)
     this.clearRoom()
+    this.sun.dispose()
+    this.renderer.forceContextLoss()
     this.renderer.dispose()
     this.renderer.domElement.remove()
     this.labelRenderer.domElement.remove()
@@ -316,12 +328,13 @@ export class OfficeScene {
   }
 
   private readonly onPointerDown = (e: PointerEvent) => {
+    if (e.button !== 0 || !e.isPrimary) return
     this.drag = { x: e.clientX, y: e.clientY }
     this.renderer.domElement.setPointerCapture(e.pointerId)
   }
 
   private readonly onPointerMove = (e: PointerEvent) => {
-    if (!this.drag) return
+    if (!this.drag || !e.isPrimary) return
     const worldPerPixel = this.viewSize / this.camera.zoom / Math.max(1, this.container.clientHeight)
     const dx = (e.clientX - this.drag.x) * worldPerPixel
     const dy = (e.clientY - this.drag.y) * worldPerPixel
@@ -331,7 +344,12 @@ export class OfficeScene {
     this.placeCamera()
   }
 
+  private readonly onLostPointerCapture = () => {
+    this.drag = undefined
+  }
+
   private readonly onPointerUp = (e: PointerEvent) => {
+    if (!e.isPrimary) return
     this.drag = undefined
     if (this.renderer.domElement.hasPointerCapture(e.pointerId))
       this.renderer.domElement.releasePointerCapture(e.pointerId)
