@@ -164,5 +164,5 @@ Instrukcje wdrożenia i podłączenia Claude Code pojawią się tutaj razem z pi
 
 ## 🙏 Inspiracje
 
-- [agent-town-claude-code](https://github.com/samsonchen/agent-town-claude-code) (Apache-2.0): pomysł biura dla agentów Claude Code. Toper.AgentTeamOffice to osobna implementacja: wieloosobowa, webowa i hostowana samodzielnie.
+- [Gather](https://www.gather.town/): wirtualne biuro, w którym zespół widzi się nawzajem przy biurkach.
 - [Kenney](https://kenney.nl): darmowe modele 3D (CC0).
