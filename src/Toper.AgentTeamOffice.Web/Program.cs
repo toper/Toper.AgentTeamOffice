@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Toper.AgentTeamOffice.Web;
 using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
+using Toper.AgentTeamOffice.Web.Ingest;
+using Toper.AgentTeamOffice.Web.Office;
 using Toper.AgentTeamOffice.Web.Profile;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -14,6 +16,9 @@ builder.Services.AddDbContext<AppDbContext>((sp, o) =>
 builder.Services.AddOfficeAuth();
 builder.Services.AddSingleton<ApiKeyService>();
 builder.Services.AddOfficeRateLimits();
+builder.Services.AddSingleton(new ToolClassifier());
+builder.Services.AddSingleton<OfficeState>();
+builder.Services.AddSingleton<IOfficeSink, NoOpOfficeSink>();
 
 var app = builder.Build();
 
@@ -34,6 +39,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/healthz");
 app.MapAuthEndpoints();
 app.MapProfileEndpoints();
+app.MapIngestEndpoints();
 
 app.Run();
 
