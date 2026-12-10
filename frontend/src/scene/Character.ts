@@ -1,9 +1,10 @@
-import { AnimationClip, AnimationMixer, Group, SkinnedMesh, type Bone, type Material, type Object3D, type Quaternion, type Vector3 } from 'three'
+import { AnimationClip, AnimationMixer, Group, Quaternion, SkinnedMesh, Vector3, type Bone, type Material, type Object3D } from 'three'
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { ActorState } from '../api/types'
 import { BROWSE_CYCLE, BROWSE_STEP_SECONDS, clipLayers, poseFor, resolveClip, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
 import type { CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
+import { approachFeetUp, feetUpOffsets, feetUpView, type FeetUpOffsets, type FeetUpView } from './feetUp'
 import { createLabel, createPlate } from './labels'
 import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
 import { planRoute, type ShelfSpots } from './paths'
@@ -17,6 +18,8 @@ export interface CharacterContext {
   shelves: ShelfSpots
   tints: ShirtTints
   invalidate(): void
+  /** Horizontal direction from the scene towards the camera (x, z). */
+  toCamera(): readonly [number, number]
 }
 
 /** Walking speed (scene units per second); longer walks are faster so that none takes over MAX_WALK_SECONDS. */
@@ -64,6 +67,22 @@ function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
     byKey.set(key, (filtered = new AnimationClip(`${clip.name}|${key}`, clip.duration, tracks)))
   }
   return filtered
+}
+
+const X_AXIS = new Vector3(1, 0, 0)
+const Z_AXIS = new Vector3(0, 0, 1)
+const bend = new Quaternion()
+const tilt = new Quaternion()
+
+/** Limbs the feet-up pose bends; +1/-1 mirrors the arm turn (left arm sticks out along +x). */
+const BENT_LIMBS = { 'leg-left': 0, 'leg-right': 0, 'arm-left': 1, 'arm-right': -1 } as const
+type BentLimb = keyof typeof BENT_LIMBS
+
+interface Limb {
+  bone: Bone
+  mirror: 0 | 1 | -1
+  /** Rotation of the 'sit' clip (the base of the bend). */
+  sit: Quaternion
 }
 
 /** Instance numbers: a re-appearing id gets a new instance while the old one still walks out. */
@@ -116,6 +135,13 @@ export class Character {
   private bubble?: CSS2DObject
   private bubbleText: Pose['bubble'] = null
   private tintKey = ''
+  /** Feet on the desk: 0 sitting normally … 1 fully in the pose (blended in and out). */
+  private feetUp = 0
+  private feetUpPose: FeetUpOffsets = feetUpOffsets(0)
+  private feetUpView: FeetUpView = { side: 1, away: false }
+  private limbs: Limb[] = []
+  private limbsBent = false
+  private head?: Bone
 
   constructor(ctx: CharacterContext, plan: CharacterPlan) {
     this.ctx = ctx
@@ -123,6 +149,8 @@ export class Character {
     this.smoother = new StateSmoother(plan.state, 0)
     this.shown = plan.state
     this.root.add(this.body)
+    // Turn first, then lean back around the turned body's own side axis.
+    this.body.rotation.order = 'YXZ'
     this.body.scale.setScalar(plan.scale)
     this.updateTag()
     this.updateBubble()
@@ -154,7 +182,12 @@ export class Character {
   }
 
   get moving(): boolean {
-    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01
+    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01 || (this.feetUp > 0 && this.feetUp < 1)
+  }
+
+  /** Where the desk chair goes while this (main) character has its feet up: offset (person's frame) and turn. */
+  get chairPose(): { offset: [number, number]; turn: number; stretch: number } {
+    return { offset: this.feetUpPose.chair, turn: this.feetUpPose.turn, stretch: this.feetUpPose.chairStretch }
   }
 
   /** Appears where it belongs (at page load, after a layout change). */
@@ -206,6 +239,7 @@ export class Character {
     this.root.rotation.y = this.yaw
     this.animate(dt)
     this.mixer?.update(dt)
+    this.bendFeetUp()
   }
 
   dispose(): void {
@@ -320,8 +354,19 @@ export class Character {
       if ((o as Bone).isBone) {
         const bone = o as Bone
         this.rest.push({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone(), scale: bone.scale.clone() })
+        if (bone.name === 'head') this.head = bone
       }
     })
+    // The mixer does not rewrite constant tracks (sit's legs and arms) every frame, so the bend is
+    // set from the clip's values rather than added to what the bones hold.
+    const sit = template.animations.find(c => c.name === 'sit')
+    this.limbs = []
+    for (const r of this.rest) {
+      if (!(r.bone.name in BENT_LIMBS)) continue
+      const track = sit?.tracks.find(t => t.name === `${r.bone.name}.quaternion`)
+      const base = track ? new Quaternion().fromArray(track.values, 0) : r.quaternion.clone()
+      this.limbs.push({ bone: r.bone, mirror: BENT_LIMBS[r.bone.name as BentLimb], sit: base })
+    }
     this.mixer = new AnimationMixer(this.model)
     this.tintKey = ''
     this.applyTint()
@@ -365,8 +410,16 @@ export class Character {
       layers = [{ clip: BROWSE_CYCLE[this.browseStep] }]
     }
 
-    this.body.position.y = posture === 'seated' ? SIT_HEIGHT : 0
-    this.body.rotation.x = posture === 'seated' && anim === 'leanBack' ? LEAN_BACK : 0
+    const seated = posture === 'seated'
+    // Into the feet-up pose and out of it gradually while seated; standing up drops it at once.
+    if (seated && anim === 'feetUp' && this.feetUp === 0) this.feetUpView = feetUpView(this.targetYaw, this.ctx.toCamera())
+    this.feetUp = seated ? approachFeetUp(this.feetUp, anim === 'feetUp' ? 1 : 0, dt) : 0
+    this.feetUpPose = feetUpOffsets(this.feetUp, this.feetUpView)
+    this.body.position.y = seated ? SIT_HEIGHT + this.feetUpPose.rise : 0
+    this.body.position.x = this.feetUpPose.body[0]
+    this.body.position.z = this.feetUpPose.body[1]
+    this.body.rotation.y = this.feetUpPose.turn
+    this.body.rotation.x = (seated && anim === 'leanBack' ? LEAN_BACK : 0) + this.feetUpPose.lean
     this.placeLabels(posture)
 
     const key = JSON.stringify(layers)
@@ -393,6 +446,33 @@ export class Character {
       const clip = clips.find(c => c.name === name)!
       mixer.clipAction(layerClip(clip, name === layer.clip ? layer : { clip: name })).reset().play()
     }
+  }
+
+  /**
+   * Bends the clip's pose (after the mixer wrote it): legs raised onto the desk, hands behind the
+   * head, head tipped forward.
+   */
+  private bendFeetUp() {
+    const { legLift, headTilt, armRaise, armBack } = this.feetUpPose
+    if (legLift === 0) {
+      // Back to plain sitting (standing up re-plays the clips, which set the limbs themselves).
+      if (this.limbsBent && this.posture() === 'seated') for (const limb of this.limbs) limb.bone.quaternion.copy(limb.sit)
+      this.limbsBent = false
+      return
+    }
+    for (const limb of this.limbs) {
+      if (limb.mirror === 0) {
+        // Model forward is +z: a negative turn about x swings the legs forward and up.
+        limb.bone.quaternion.copy(limb.sit).multiply(bend.setFromAxisAngle(X_AXIS, -legLift))
+      } else {
+        // Arms swing up over the shoulders towards the head, then back behind it.
+        bend.setFromAxisAngle(Z_AXIS, limb.mirror * armRaise)
+        limb.bone.quaternion.copy(limb.sit).multiply(bend).premultiply(tilt.setFromAxisAngle(X_AXIS, armBack))
+      }
+    }
+    this.limbsBent = true
+    // The head is rewritten by the idle clip every frame, so the tilt is added to it.
+    if (this.head) this.head.quaternion.multiply(bend.setFromAxisAngle(X_AXIS, headTilt))
   }
 
   // --- labels -----------------------------------------------------------------------------------

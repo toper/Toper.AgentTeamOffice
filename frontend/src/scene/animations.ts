@@ -1,6 +1,6 @@
 import type { ActorState } from '../api/types'
 
-export type Anim = 'type' | 'browse' | 'leanBack' | 'raiseHand' | 'sitIdle'
+export type Anim = 'type' | 'browse' | 'leanBack' | 'feetUp' | 'raiseHand' | 'sitIdle'
 export type Bubble = '…' | '!' | null
 
 export interface Pose {
@@ -17,7 +17,7 @@ const POSES: Record<ActorState, Pose> = {
   library: { anim: 'browse', at: 'shelf', bubble: null, monitorOn: true },
   thinking: { anim: 'leanBack', at: 'desk', bubble: '…', monitorOn: true },
   waiting: { anim: 'raiseHand', at: 'desk', bubble: '!', monitorOn: true },
-  idle: { anim: 'leanBack', at: 'desk', bubble: null, monitorOn: false },
+  idle: { anim: 'feetUp', at: 'desk', bubble: null, monitorOn: false },
 }
 
 export function poseFor(state: ActorState): Pose {
@@ -41,6 +41,7 @@ const UPPER_BODY = ['torso', 'head']
  * Kenney Mini Characters clips for a pose. Seated poses keep the legs (and hips) of `sit` and take
  * the upper body from a standing clip, which only animates torso, head and arms: typing is
  * sit + interact-right, raising a hand is sit + emote-yes, leaning back is sit + idle breathing.
+ * Feet on the desk (idle) uses the same clips as leaning back; Character bends them (feetUp.ts).
  * Browsing at a shelf alternates pick-up and interact-left (see browseCycle).
  */
 export function clipLayers(anim: Anim, posture: Posture): ClipLayer[] {
@@ -53,6 +54,7 @@ export function clipLayers(anim: Anim, posture: Posture): ClipLayer[] {
       case 'raiseHand':
         return [{ clip: 'sit', except: ARMS }, { clip: 'emote-yes' }]
       case 'leanBack':
+      case 'feetUp':
         return [{ clip: 'sit' }, { clip: 'idle', only: UPPER_BODY }]
       default:
         return [{ clip: 'sit' }]

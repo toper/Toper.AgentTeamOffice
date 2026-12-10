@@ -19,8 +19,6 @@ export const PALETTE = {
   background: '#e9ebee',
   /** Canvas clear colour in the dark theme (the room itself keeps its colours). */
   backgroundDark: '#0b2233',
-  /** Canvas clear colour in the dark theme (the room itself keeps its colours). */
-  backgroundDark: '#0b2233',
   carpet: '#8a8d91',
   carpetStripe: '#83868a',
   wall: '#e2e4e7',
@@ -149,6 +147,11 @@ export function monitorScreens(desk: Group): Mesh[] {
   return screens
 }
 
+/** The desk chair of a desk group (built by buildDesk). */
+export function deskChair(desk: Group): Object3D | undefined {
+  return desk.children.find(c => c.userData.chair)
+}
+
 /** White desk with two monitors, keyboard, mouse and a black office chair. */
 export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   const { furniture } = assets
@@ -174,6 +177,7 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   const seatDistance = Math.hypot(slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1])
   const chair = at(assets.instance('chair', OFFICE_CHAIR), [0, seatDistance])
   chair.rotation.y = Math.PI
+  chair.userData.chair = true
   group.add(chair)
   return group
 }
