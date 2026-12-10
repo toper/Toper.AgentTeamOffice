@@ -12,6 +12,7 @@ import {
   type Point,
   type ShelfSlot,
 } from '../src/scene/layout'
+import { MAX_VISIBLE_SUBAGENTS } from '../src/office/deskModel'
 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 const forward = (facing: number): Point => [Math.sin(facing), Math.cos(facing)]
@@ -116,7 +117,7 @@ describe('computeLayout', () => {
 
   it('subagent_spots_form_an_arc_behind_the_seat_facing_it', () => {
     for (const d of computeLayout(12).desks) {
-      expect(d.subagentSpots).toHaveLength(5)
+      expect(d.subagentSpots).toHaveLength(MAX_VISIBLE_SUBAGENTS)
       for (const s of d.subagentSpots) {
         expect(dist(s.position, d.seat)).toBeCloseTo(ARC_RADIUS, 2)
         // Looking at the seat.
@@ -140,7 +141,7 @@ describe('computeLayout', () => {
       expect(dist(d.sitPosition, d.seat)).toBeCloseTo(SIT_FORWARD, 3)
       expect(ahead(d, d.sitPosition)).toBeGreaterThan(ahead(d, d.seat))
     }
-    expect(CHARACTER_SCALE).toBeGreaterThanOrEqual(0.8)
+    expect(CHARACTER_SCALE).toBe(0.85)
   })
 
   it('characters_on_spots_keep_their_distance', () => {
@@ -168,10 +169,10 @@ describe('computeLayout', () => {
     }
   })
 
-  it('each_desk_has_2_helper_and_5_subagent_spots', () => {
+  it('each_desk_has_2_helper_and_max_visible_subagent_spots', () => {
     for (const desk of computeLayout(12).desks) {
       expect(desk.helperSpots).toHaveLength(2)
-      expect(desk.subagentSpots).toHaveLength(5)
+      expect(desk.subagentSpots).toHaveLength(MAX_VISIBLE_SUBAGENTS)
     }
   })
 
@@ -221,11 +222,14 @@ describe('computeLayout', () => {
   })
 
   it('library_grows_with_desk_count', () => {
-    for (let n = 0; n <= 20; n++) {
-      const spots = computeLayout(n).shelves.flatMap(s => s.standSpots)
+    const count = (n: number) => computeLayout(n).shelves.flatMap(s => s.standSpots).length
 
-      expect(spots.length).toBeGreaterThanOrEqual(Math.max(4, Math.ceil(n / 2)))
+    for (let n = 0; n <= 20; n++) {
+      expect(count(n)).toBeGreaterThanOrEqual(Math.max(4, Math.ceil(n / 2)))
+      // Going from two to three islands (17 desks) shortens the islands, so the library may shrink there.
+      if (n > 0 && n !== 17) expect(count(n)).toBeGreaterThanOrEqual(count(n - 1))
     }
+    expect(count(20)).toBeGreaterThan(count(0))
   })
 
   it('library_is_reachable_and_clear_of_desks_kitchen_and_door', () => {
