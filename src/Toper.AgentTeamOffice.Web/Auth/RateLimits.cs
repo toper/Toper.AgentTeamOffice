@@ -10,7 +10,6 @@ public static class RateLimits
 {
     public const string Login = "login";
     public const string Ingest = "ingest";
-    public const string IngestUnauth = "ingest-unauth";
 
     private const string LoginItemKey = "ato.login";
     private const int LoginAttempts = 10;
@@ -18,7 +17,7 @@ public static class RateLimits
     public static IServiceCollection AddOfficeRateLimits(this IServiceCollection services)
     {
         services.AddSingleton<FailedAuthLimiter>();
-        services.AddOptions<RateLimiterOptions>().Configure<OfficeOptions, FailedAuthLimiter>((o, office, failed) =>
+        services.AddOptions<RateLimiterOptions>().Configure<OfficeOptions>((o, office) =>
         {
             o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
@@ -42,16 +41,6 @@ public static class RateLimits
                     QueueLimit = 0,
                     AutoReplenishment = true,
                 }));
-
-            // Rejects (429) once the IP has accumulated too many failed auths; the ingest endpoint
-            // feeds the counter via FailedAuthLimiter.TryConsumeFailedAuth on every 401.
-            o.AddPolicy(IngestUnauth, ctx => failed.IsBlocked(ClientIp(ctx))
-                ? RateLimitPartition.GetFixedWindowLimiter("blocked", _ => new FixedWindowRateLimiterOptions
-                {
-                    PermitLimit = 0,
-                    Window = TimeSpan.FromMinutes(1),
-                })
-                : RateLimitPartition.GetNoLimiter("ok"));
         });
         services.AddRateLimiter(_ => { });
         return services;
@@ -95,19 +84,26 @@ public static class RateLimits
     }
 }
 
-/// <summary>Per-IP fixed window (30 / min) counting failed ingest authentications.</summary>
+/// <summary>
+/// Per-IP fixed window (30 / min) counting failed ingest authentications. Expired windows are
+/// swept at most once per window, so the map holds only IPs seen within the last minute.
+/// </summary>
 public sealed class FailedAuthLimiter(TimeProvider time)
 {
     private const int Limit = 30;
     private static readonly TimeSpan Window = TimeSpan.FromMinutes(1);
 
     private readonly ConcurrentDictionary<string, (DateTimeOffset WindowStart, int Count)> _state = new();
+    private long _nextSweepTicks;
+
+    internal int TrackedCount => _state.Count;
 
     /// <summary>Records a failed auth; returns false when the IP has exceeded the limit.</summary>
     public bool TryConsumeFailedAuth(IPAddress? ip)
     {
         var key = ip?.ToString() ?? "unknown";
         var now = time.GetUtcNow();
+        SweepExpired(now);
         var entry = _state.AddOrUpdate(key,
             _ => (now, 1),
             (_, e) => now - e.WindowStart >= Window ? (now, 1) : (e.WindowStart, e.Count + 1));
@@ -118,5 +114,22 @@ public sealed class FailedAuthLimiter(TimeProvider time)
     {
         if (!_state.TryGetValue(ip, out var e)) return false;
         return time.GetUtcNow() - e.WindowStart < Window && e.Count >= Limit;
+    }
+
+    private void SweepExpired(DateTimeOffset now)
+    {
+        var next = Interlocked.Read(ref _nextSweepTicks);
+        if (now.UtcTicks < next
+            || Interlocked.CompareExchange(ref _nextSweepTicks, (now + Window).UtcTicks, next) != next)
+        {
+            return;
+        }
+        foreach (var (key, e) in _state)
+        {
+            if (now - e.WindowStart >= Window)
+            {
+                _state.TryRemove(new KeyValuePair<string, (DateTimeOffset, int)>(key, e));
+            }
+        }
     }
 }
