@@ -2,7 +2,7 @@ using Toper.AgentTeamOffice.Web;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton(OfficeOptions.FromConfiguration(builder.Configuration));
+builder.Services.AddSingleton(sp => OfficeOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddHealthChecks();
 
