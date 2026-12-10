@@ -31,12 +31,14 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
     private readonly object _gate = new();
     private readonly Dictionary<string, SessionRec> _sessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SubagentRec> _subagents = new(StringComparer.Ordinal);
+    private readonly HashSet<int> _blocked = []; // users removed by an admin; their late events are ignored
 
     public IReadOnlyList<OfficeDelta> Apply(int userId, HookEvent e, DateTimeOffset now)
     {
         lock (_gate)
         {
             var deltas = new List<OfficeDelta>();
+            if (_blocked.Contains(userId)) return deltas;
             var sessionKey = $"{userId}:{e.SessionId}";
             var hasAgent = e.AgentId is not null;
 
@@ -132,10 +134,15 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
         }
     }
 
+    /// <summary>
+    /// Removes the user's sessions and blocks the user: events applied afterwards (e.g. an ingest
+    /// request that passed authentication before the deactivation) are ignored until <see cref="Unblock"/>.
+    /// </summary>
     public IReadOnlyList<OfficeDelta> RemoveUser(int userId)
     {
         lock (_gate)
         {
+            _blocked.Add(userId);
             var deltas = new List<OfficeDelta>();
             foreach (var session in _sessions.Values.Where(s => s.ToView().UserId == userId)
                          .OrderBy(s => s.Key, StringComparer.Ordinal).ToList())
@@ -146,6 +153,12 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
             }
             return deltas;
         }
+    }
+
+    /// <summary>Lifts the block set by <see cref="RemoveUser"/> (the user is active again).</summary>
+    public void Unblock(int userId)
+    {
+        lock (_gate) _blocked.Remove(userId);
     }
 
     public (IReadOnlyList<SessionView>, IReadOnlyList<SubagentView>) Live()

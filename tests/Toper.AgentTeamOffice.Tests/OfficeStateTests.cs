@@ -377,4 +377,22 @@ public class OfficeStateTests
         Assert.Equal("2:s1", Assert.Single(sessions).Key);
         Assert.Empty(subagents);
     }
+
+    [Fact]
+    public void Events_of_removed_user_are_ignored_until_unblocked()
+    {
+        _state.Apply(1, Ev("PreToolUse", tool: "Read"), T0);
+        _state.RemoveUser(1);
+
+        var ignored = _state.Apply(1, Ev("PreToolUse", tool: "Read"), T0); // in-flight ingest after removal
+
+        Assert.Empty(ignored);
+        Assert.Empty(_state.Live().Item1);
+
+        _state.Unblock(1);
+        var applied = _state.Apply(1, Ev("PreToolUse", tool: "Read"), T0);
+
+        Assert.IsType<SessionUpdated>(Assert.Single(applied));
+        Assert.Equal("1:s1", Assert.Single(_state.Live().Item1).Key);
+    }
 }
