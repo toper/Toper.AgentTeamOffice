@@ -7,6 +7,8 @@ import { CHARACTER_SCALE, type DeskSlot, type Point } from './layout'
 export const SUBAGENT_SCALE = 0.75 * CHARACTER_SCALE
 /** Subagents wear a lighter shade of the user's colour: this far towards white. */
 export const SUBAGENT_LIGHTEN = 0.35
+/** Every other subagent on the arc has its name tag this much higher. */
+const SUBAGENT_TAG_LIFT = 0.32
 /** Task titles longer than this are shortened on the plates (the tooltip has them in full). */
 const TITLE_MAX = 40
 
@@ -34,6 +36,8 @@ export interface CharacterPlan {
   model: CharacterName
   /** Helpers carry their own small task plate. */
   plate?: TaskPlate
+  /** Extra height of the name tag (neighbouring subagents alternate, so their tags do not collide). */
+  tagLift?: number
 }
 
 /** What a desk remembers between plans so characters do not swap places on every event. */
@@ -69,10 +73,30 @@ export function modelFor(userId: number): CharacterName {
   return CHARACTERS[(Math.imul(userId, 0x9e3779b1) >>> 0) % CHARACTERS.length]
 }
 
+/**
+ * A subagent's model: one of the variants other than its owner's, chosen from the subagent key, so
+ * subagents read as the user's helpers rather than copies of the user.
+ */
+export function subagentModelFor(userId: number, key: string): CharacterName {
+  const others = CHARACTERS.filter(c => c !== modelFor(userId))
+  let hash = 0
+  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193)
+  return others[(hash >>> 0) % others.length]
+}
+
 /** `#rrggbb` moved `amount` (0–1) of the way towards white. */
 export function lighten(hex: string, amount: number): string {
   const channels = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16))
   return `#${channels.map(c => Math.round(c + (255 - c) * amount).toString(16).padStart(2, '0')).join('')}`
+}
+
+/**
+ * How characters appear in a sync: the first sync with live office data (the snapshot) places
+ * everyone where they belong; after it, newcomers come in through the door. Syncs before any data
+ * (e.g. models loaded before the snapshot) place and do not count.
+ */
+export function syncArrivals(placed: boolean, hasOffice: boolean): { mode: 'place' | 'enter'; placed: boolean } {
+  return { mode: placed ? 'enter' : 'place', placed: placed || hasOffice }
 }
 
 /** Spot indices, the middle of the arc first (so a single subagent stands right behind the chair). */
@@ -172,10 +196,13 @@ export function planCharacters(
     Math.min(MAX_VISIBLE_SUBAGENTS, slot.subagentSpots.length),
   )
   for (const a of attached) {
-    const spot = slot.subagentSpots[memory.subagents.get(a.key) ?? -1]
+    const index = memory.subagents.get(a.key) ?? -1
+    const spot = slot.subagentSpots[index]
     if (!spot) continue
     characters.push({
       ...base,
+      model: subagentModelFor(user.id, a.key),
+      tagLift: index % 2 ? SUBAGENT_TAG_LIFT : 0,
       id: a.key,
       kind: 'subagent',
       label: `${user.displayName} · ${a.agentType ?? 'agent'}`,

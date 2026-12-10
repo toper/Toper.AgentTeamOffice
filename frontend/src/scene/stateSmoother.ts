@@ -2,8 +2,11 @@ import type { ActorState } from '../api/types'
 
 /** A library visit must last this long before the character walks to a shelf... */
 export const LIBRARY_MIN_MS = 1000
-/** ...unless it is the second one within this time (a run of short Read/Grep calls). */
-export const LIBRARY_REPEAT_MS = 4000
+/**
+ * ...unless it is the second one within this time after the previous one ended (a run of short
+ * Read/Grep calls). 2 s is a first guess, to be tuned after a test with live Claude Code.
+ */
+export const LIBRARY_REPEAT_MS = 2000
 /** The character walks back from the shelf this long after the last library state (≥ 1 s). */
 export const LIBRARY_RETURN_MS = 2500
 /** The state on screen is always one the store had at most this long ago. */

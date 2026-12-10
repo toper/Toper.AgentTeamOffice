@@ -16,6 +16,8 @@ export const useOfficeStore = defineStore('office', () => {
   const sessions = ref(new Map<string, SessionView>())
   const subagents = ref(new Map<string, SubagentView>())
   const connection = ref<ConnectionState>('connecting')
+  /** True once a snapshot has arrived (the state is real, not just empty). */
+  const loaded = ref(false)
 
   const counts = computed(() => {
     const people = new Set<number>()
@@ -32,11 +34,13 @@ export const useOfficeStore = defineStore('office', () => {
     users.value = new Map(s.users.map(u => [u.id, u]))
     sessions.value = new Map(s.sessions.map(x => [x.key, x]))
     subagents.value = new Map(s.subagents.map(x => [x.key, x]))
+    loaded.value = true
   }
 
   /** Back to the initial empty state (on logout). */
   function reset() {
     applySnapshot({ deskCount: 0, users: [], sessions: [], subagents: [] })
+    loaded.value = false
     connection.value = 'connecting'
   }
 
@@ -71,5 +75,5 @@ export const useOfficeStore = defineStore('office', () => {
     ;(handlers[k] as (p: unknown) => void)(payload)
   }
 
-  return { deskCount, users, sessions, subagents, connection, counts, applySnapshot, applyDelta, reset }
+  return { deskCount, users, sessions, subagents, connection, loaded, counts, applySnapshot, applyDelta, reset }
 })

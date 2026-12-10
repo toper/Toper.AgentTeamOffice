@@ -15,7 +15,7 @@ import type { Mesh } from 'three'
 import type { SessionView, SubagentView, UserView } from '../api/types'
 import { loadAssets, type OfficeAssets } from './assets'
 import { Character, type CharacterContext } from './Character'
-import { planCharacters, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
+import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
 import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
 import { createLabel, createPlate } from './labels'
 import type { OfficeLayout } from './layout'
@@ -33,10 +33,14 @@ const MIN_ZOOM = 0.6
 const MAX_ZOOM = 3
 /** While characters only play their in-place clips, frames are drawn at this rate; walking gets every frame. */
 const IDLE_FPS = 24
+/** When everyone is settled (no walking, no smoothed change due), in-place clips run at this rate. */
+const SETTLED_FPS = 8
 /** Longest step fed to animations after a pause (e.g. a frame dropped by the browser). */
 const MAX_FRAME_SECONDS = 0.1
 /** Below this zoom the labels show less (no title lines, no subagent names): CSS class `far`. */
 const FAR_ZOOM = 1.5
+/** Below this zoom subagent name tags are hidden (CSS class `compact`), so the arc stays readable. */
+const SUBAGENT_LABEL_ZOOM = 2
 
 /** Live office state the characters are planned from (store contents). */
 export interface OfficeInput {
@@ -66,8 +70,9 @@ interface DeskObjects {
  * The isometric office: room, desks with name plates, library, coffee corner and door (furniture
  * is built in furnishing.ts), and the characters of everyone working (Character, planned per desk
  * by planCharacters). Pan by dragging, zoom with the wheel (both clamped), no rotation.
- * Renders on demand: every frame while someone walks, IDLE_FPS while characters only animate in
- * place, not at all when nothing changes; paused while the tab is hidden.
+ * Renders on demand: every frame while someone walks, IDLE_FPS while a smoothed state change is
+ * due (StateSmoother.nextChangeAt), SETTLED_FPS while characters only animate in place, not at all
+ * when nothing changes; paused while the tab is hidden.
  */
 export class OfficeScene {
   private readonly container: HTMLElement
@@ -101,6 +106,8 @@ export class OfficeScene {
   private input: OfficeInput = { sessions: [], subagents: [] }
   /** Characters present at the first sync after a (re)build appear in place; later ones come in through the door. */
   private placed = false
+  /** Whether setOffice has delivered live data (a snapshot) yet. */
+  private hasOffice = false
   private dirty = true
   private lastFrame = 0
   private lastRender = 0
@@ -176,17 +183,18 @@ export class OfficeScene {
     this.rebuild()
   }
 
-  setDeskOwner(index: number, user: UserView | null) {
-    if (user) this.owners.set(index, user)
-    else this.owners.delete(index)
-    const desk = this.desks.get(index)
-    if (desk) this.updatePlate(desk, user)
+  /** Who sits at which desk (desk number → user); desks not in the map are free. One sync for all. */
+  setDeskOwners(owners: ReadonlyMap<number, UserView>) {
+    this.owners.clear()
+    for (const [index, user] of owners) this.owners.set(index, user)
+    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null)
     this.syncCharacters()
   }
 
   /** New live state: characters come in, change what they do, or leave through the door. */
   setOffice(input: OfficeInput) {
     this.input = input
+    this.hasOffice = true
     this.syncCharacters()
   }
 
@@ -263,6 +271,7 @@ export class OfficeScene {
     const ctx = this.characterContext
     const layout = this.layout
     if (!ctx || !layout) return
+    const arrivals = syncArrivals(this.placed, this.hasOffice)
     const plans = new Map<string, CharacterPlan>()
     for (const slot of layout.desks) {
       const desk = this.desks.get(slot.index)
@@ -294,10 +303,10 @@ export class OfficeScene {
       const character = new Character(ctx, plan)
       this.characters.set(id, character)
       this.charactersGroup.add(character.root)
-      if (this.placed) character.enter()
+      if (arrivals.mode === 'enter') character.enter()
       else character.placeAtHome()
     }
-    this.placed = true
+    this.placed = arrivals.placed
     this.updateMonitors()
     this.invalidate()
   }
@@ -399,9 +408,13 @@ export class OfficeScene {
     this.frame = 0
     const animating = this.characters.size + this.leaving.size > 0
     let moving = false
-    for (const c of this.characters.values()) moving ||= c.moving
-    for (const c of this.leaving) moving ||= c.moving
-    if (this.dirty || moving || (animating && now - this.lastRender >= 1000 / IDLE_FPS)) {
+    let pending = false
+    for (const c of [...this.characters.values(), ...this.leaving]) {
+      moving ||= c.moving
+      pending ||= c.pending
+    }
+    const fps = pending ? IDLE_FPS : SETTLED_FPS
+    if (this.dirty || moving || (animating && now - this.lastRender >= 1000 / fps)) {
       const dt = Math.min(MAX_FRAME_SECONDS, (now - this.lastFrame) / 1000)
       this.lastFrame = now
       this.lastRender = now
@@ -409,6 +422,7 @@ export class OfficeScene {
       for (const c of [...this.characters.values(), ...this.leaving]) c.tick(dt)
       this.updateMonitors()
       this.labelRenderer.domElement.classList.toggle('far', this.camera.zoom < FAR_ZOOM)
+      this.labelRenderer.domElement.classList.toggle('compact', this.camera.zoom < SUBAGENT_LABEL_ZOOM)
       this.renderer.render(this.scene, this.camera)
       this.labelRenderer.render(this.scene, this.camera)
     }

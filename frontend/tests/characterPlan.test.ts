@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS } from '../src/scene/assets'
-import { lighten, modelFor, planCharacters, SUBAGENT_SCALE, taskPlate } from '../src/scene/characterPlan'
+import { lighten, modelFor, planCharacters, SUBAGENT_SCALE, subagentModelFor, syncArrivals, taskPlate } from '../src/scene/characterPlan'
 import { CHARACTER_SCALE, computeLayout } from '../src/scene/layout'
 import { session, subagent, user } from './fixtures'
 
@@ -132,11 +132,46 @@ describe('planCharacters', () => {
     expect(plan.task).toBeNull()
   })
 
-  it('everyone_shares_the_users_colour_and_model', () => {
-    const plan = planCharacters(jarek, [session('1:a', 1, at(1))], [subagent('x', '1:a', 1, at(2))], slot)
+  it('everyone_shares_the_users_colour_and_subagents_wear_another_model', () => {
+    const plan = planCharacters(
+      jarek,
+      [session('1:a', 1, at(1)), session('1:b', 1, at(0))],
+      [subagent('x', '1:a', 1, at(2))],
+      slot,
+    )
 
     expect(new Set(plan.characters.map(c => c.color))).toEqual(new Set(['#2c7be5']))
-    expect(new Set(plan.characters.map(c => c.model))).toEqual(new Set([modelFor(1)]))
+    expect(byKind(plan, 'main')[0].model).toBe(modelFor(1))
+    expect(byKind(plan, 'helper')[0].model).toBe(modelFor(1))
+    expect(byKind(plan, 'subagent')[0].model).toBe(subagentModelFor(1, 'x'))
+  })
+
+  it('a_third_session_of_the_same_user_gets_no_character', () => {
+    const plan = planCharacters(
+      jarek,
+      [session('1:a', 1, at(9)), session('1:b', 1, at(8)), session('1:c', 1, at(7)), session('1:d', 1, at(6))],
+      [],
+      slot,
+    )
+
+    expect(byKind(plan, 'main').map(c => c.id)).toEqual(['1:a'])
+    expect(byKind(plan, 'helper').map(c => c.id)).toEqual(['1:b', '1:c'])
+  })
+
+  it('without_memory_a_hidden_subagent_fills_a_freed_spot', () => {
+    const sessions = [session('1:a', 1, at(1))]
+    const all = [1, 2, 3, 4, 5, 6].map(i => subagent(`s${i}`, '1:a', 1, at(i)))
+    expect(planCharacters(jarek, sessions, all, slot).characters.some(c => c.id === 's1')).toBe(false)
+
+    const plan = planCharacters(jarek, sessions, all.filter(a => a.key !== 's4'), slot)
+    expect(byKind(plan, 'subagent').map(c => c.id).sort()).toEqual(['s1', 's2', 's3', 's5', 's6'])
+    expect(plan.overflow).toBe(0)
+  })
+
+  it('neighbouring_subagent_tags_alternate_in_height', () => {
+    const plan = planCharacters(jarek, [session('1:a', 1, at(1))], [1, 2, 3].map(i => subagent(`s${i}`, '1:a', 1, at(i))), slot)
+
+    expect(new Set(byKind(plan, 'subagent').map(c => c.tagLift ?? 0)).size).toBe(2)
   })
 })
 
@@ -173,9 +208,31 @@ describe('colours_and_models', () => {
     expect(lighten('#2c7be5', 0.35)).toBe('#76a9ee')
   })
 
+  it('subagent_model_is_deterministic_and_never_the_owners', () => {
+    for (const userId of [1, 2, 3, 4, 5, 6, 7, 8])
+      for (const key of ['a', 'b', 'agent-123', '2:s:x'])
+        expect(subagentModelFor(userId, key)).not.toBe(modelFor(userId))
+    expect(subagentModelFor(3, 'k')).toBe(subagentModelFor(3, 'k'))
+    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f'].map(k => subagentModelFor(1, k))).size).toBeGreaterThan(1)
+  })
+
   it('model_is_deterministic_per_user', () => {
     expect(modelFor(7)).toBe(modelFor(7))
     expect(CHARACTERS).toContain(modelFor(7))
     expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(modelFor)).size).toBeGreaterThan(3)
+  })
+})
+
+describe('syncArrivals', () => {
+  it('syncs_before_live_data_place_and_do_not_count', () => {
+    expect(syncArrivals(false, false)).toEqual({ mode: 'place', placed: false })
+  })
+
+  it('the_first_sync_with_live_data_places_everyone', () => {
+    expect(syncArrivals(false, true)).toEqual({ mode: 'place', placed: true })
+  })
+
+  it('later_newcomers_enter_through_the_door', () => {
+    expect(syncArrivals(true, true)).toEqual({ mode: 'enter', placed: true })
   })
 })

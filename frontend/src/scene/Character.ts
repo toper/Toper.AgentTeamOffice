@@ -66,6 +66,9 @@ function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
   return filtered
 }
 
+/** Instance numbers: a re-appearing id gets a new instance while the old one still walks out. */
+let instances = 0
+
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 
 function angleTo(from: number, to: number) {
@@ -82,6 +85,8 @@ function angleTo(from: number, to: number) {
 export class Character {
   readonly root = new Group()
   private readonly body = new Group()
+  /** Shelf reservations are per instance, so a leaving and a new instance of one id do not clash. */
+  private readonly token = `${++instances}`
   private readonly ctx: CharacterContext
   private plan: CharacterPlan
   private readonly smoother: StateSmoother
@@ -143,6 +148,11 @@ export class Character {
   }
 
   /** Walking or turning: the scene renders at full rate while any character moves. */
+  /** A smoothed state change is due without a new store event (the scene keeps animating briskly). */
+  get pending(): boolean {
+    return this.smoother.nextChangeAt() !== undefined
+  }
+
   get moving(): boolean {
     return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01
   }
@@ -166,7 +176,7 @@ export class Character {
   /** Walks out through the door, then calls onDone (the caller disposes the character). */
   leave(onDone: () => void): void {
     this.leaving = true
-    this.ctx.shelves.release(this.id)
+    this.ctx.shelves.release(this.token)
     this.updateBubble()
     this.updateTag()
     this.goTo({ point: this.ctx.layout.door, facing: this.yaw, place: 'door' }, onDone)
@@ -200,9 +210,13 @@ export class Character {
 
   dispose(): void {
     this.disposed = true
-    this.ctx.shelves.release(this.id)
+    this.ctx.shelves.release(this.token)
     this.mixer?.stopAllAction()
     if (this.model) this.mixer?.uncacheRoot(this.model)
+    // Each clone has its own skeleton (bone texture); geometry and materials are shared, not ours.
+    this.model?.traverse(o => {
+      if (o instanceof SkinnedMesh) o.skeleton.dispose()
+    })
     for (const label of [this.tag, this.bubble]) {
       label?.removeFromParent()
       label?.element.remove()
@@ -229,10 +243,10 @@ export class Character {
   /** Home, or the free library shelf spot nearest to `near` while browsing. */
   private targetFor(near: Point = this.position()): Target {
     if (this.pose.at === 'shelf') {
-      const spot = this.ctx.shelves.reserve(this.id, near)
+      const spot = this.ctx.shelves.reserve(this.token, near)
       return { point: spot.position, facing: spot.facing, place: 'shelf' }
     }
-    this.ctx.shelves.release(this.id)
+    this.ctx.shelves.release(this.token)
     return { point: this.plan.home, facing: this.plan.facing, place: 'home' }
   }
 
@@ -417,8 +431,8 @@ export class Character {
     const tagVisible = !(this.plan.kind === 'main' && posture === 'seated')
     if (this.tag) {
       this.tag.visible = tagVisible
-      this.tag.position.set(0, head + LABEL_GAP, 0)
+      this.tag.position.set(0, head + LABEL_GAP + (this.plan.tagLift ?? 0), 0)
     }
-    this.bubble?.position.set(0, head + LABEL_GAP + (tagVisible ? 0.45 : 0), 0)
+    this.bubble?.position.set(0, head + LABEL_GAP + (tagVisible ? 0.45 + (this.plan.tagLift ?? 0) : 0), 0)
   }
 }

@@ -58,7 +58,7 @@ const live = computed(() => ({
 }))
 
 function syncOwners() {
-  for (let i = 1; i <= office.deskCount; i++) scene?.setDeskOwner(i, deskOwners.value.get(i) ?? null)
+  scene?.setDeskOwners(deskOwners.value)
 }
 
 async function startScene() {
@@ -83,7 +83,14 @@ async function startScene() {
       { immediate: true },
     ),
     watch(deskOwners, syncOwners),
-    watch(live, input => scene?.setOffice(input), { immediate: true }),
+    // Only real data reaches the scene: its first sync with it places everyone without a procession.
+    watch(
+      [live, () => office.loaded],
+      ([input, loaded]) => {
+        if (loaded) scene?.setOffice(input)
+      },
+      { immediate: true },
+    ),
   ]
   const loaded = await retryWithBackoff(() => sceneRef.loadModels(), MODEL_RETRY_DELAYS, stopRetries.signal, (_, error) => {
     console.error('Nie udało się wczytać modeli 3D biura.', error)
@@ -206,7 +213,8 @@ onUnmounted(() => {
 }
 /* Zoomed out: only the essentials, so plates do not cover each other. */
 .scene :deep(.far .line2),
-.scene :deep(.far .character-label.subagent) {
+.scene :deep(.far .character-label.subagent),
+.scene :deep(.compact .character-label.subagent) {
   display: none;
 }
 .scene :deep(.line1) {

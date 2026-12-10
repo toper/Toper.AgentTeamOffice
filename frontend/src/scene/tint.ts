@@ -31,11 +31,10 @@ export class ShirtTints {
   /** `boneNames`: the skeleton's bones in skinIndex order. */
   material(template: Material, model: CharacterName, boneNames: readonly string[], color: string): Material {
     const key = `${template.uuid}|${model}|${color}`
+    // Only clones are cached (and disposed); other materials are the shared template's, used as they are.
+    if (!(template instanceof MeshStandardMaterial)) return template
     let material = this.cache.get(key)
-    if (!material) {
-      material = template instanceof MeshStandardMaterial ? tinted(template, model, boneNames, color) : template
-      this.cache.set(key, material)
-    }
+    if (!material) this.cache.set(key, (material = tinted(template, model, boneNames, color)))
     return material
   }
 
