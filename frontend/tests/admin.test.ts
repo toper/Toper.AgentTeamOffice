@@ -36,6 +36,12 @@ describe('admin logic', () => {
     expect(deskOptions(2, users, null).map(o => o.occupiedBy)).toEqual([null, 'Osoba 1', null])
   })
 
+  it('zero_desks_offers_only_no_desk_and_a_deskless_user_is_valid', () => {
+    expect(deskOptions(0, [], null).map(o => o.value)).toEqual([null])
+    expect(validateUserForm({ ...userToForm(adminUser(3)), desk: null }, ctx({ deskCount: 0, users: [] }))).toEqual({})
+    expect(validateUserForm({ ...userToForm(adminUser(3)), desk: 1 }, ctx({ deskCount: 0, users: [] })).desk).toBeDefined()
+  })
+
   it('create_form_validates_login_password_name_color_and_desk', () => {
     const form = { ...emptyUserForm(), login: ' ', password: 'short', displayName: '', color: 'red', desk: 1 }
     expect(validateUserForm(form, ctx({ mode: 'create', editingId: null }))).toEqual({

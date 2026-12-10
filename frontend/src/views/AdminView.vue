@@ -19,6 +19,8 @@ import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
 const deskCount = ref(0)
+/** Zero desks is a valid setting, so loading is tracked apart from the count. */
+const settingsLoaded = ref(false)
 
 const users = ref<AdminUser[]>([])
 const keys = ref<AdminKey[]>([])
@@ -33,6 +35,7 @@ async function load() {
     users.value = u
     keys.value = k
     deskCount.value = settings.deskCount
+    settingsLoaded.value = true
   } catch (e) {
     loadError.value = errorMessage(e, 'Nie udało się wczytać danych')
   }
@@ -184,12 +187,12 @@ async function revoke(k: AdminKey) {
         </label>
         <label>
           Biurko
-          <select v-model="editor.form.desk" :disabled="deskCount === 0">
+          <select v-model="editor.form.desk" :disabled="!settingsLoaded">
             <option v-for="d in desks" :key="d.value ?? 'none'" :value="d.value" :disabled="d.occupiedBy !== null">
               {{ d.label }}
             </option>
           </select>
-          <span v-if="deskCount === 0" class="muted">Wczytywanie liczby biurek…</span>
+          <span v-if="!settingsLoaded" class="muted">Wczytywanie liczby biurek…</span>
           <span v-else-if="editor.form.desk === null" class="warning">Bez biurka użytkownik nie pojawi się w biurze.</span>
           <span v-if="errors.desk" class="field-error">{{ errors.desk }}</span>
         </label>
@@ -206,7 +209,7 @@ async function revoke(k: AdminKey) {
         </p>
         <p v-if="errors.form" class="error" role="alert">{{ errors.form }}</p>
         <div class="buttons">
-          <button type="submit" :disabled="saving || deskCount === 0">Zapisz</button>
+          <button type="submit" :disabled="saving || !settingsLoaded">Zapisz</button>
           <button type="button" @click="editor = null">Anuluj</button>
         </div>
       </form>

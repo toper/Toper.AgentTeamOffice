@@ -7,10 +7,11 @@ import type { useAuthStore } from './stores/auth'
  */
 export async function redirectToLoginIfLoggedOut(auth: ReturnType<typeof useAuthStore>, router: Router): Promise<void> {
   if (auth.loggedOut) return
+  const started = auth.generation
   try {
     await auth.fetchMe()
   } catch {
     return // Server unreachable: keep the current view, the hub keeps retrying.
   }
-  if (!auth.me && !auth.loggedOut) await router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
+  if (!auth.me && !auth.loggedOut && auth.generation === started) await router.replace({ path: '/login', query: { redirect: router.currentRoute.value.fullPath } })
 }

@@ -93,6 +93,45 @@ describe('auth', () => {
   })
 })
 
+describe('auth session generation', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  const relogin = async (auth: ReturnType<typeof useAuthStore>, newUser: object) => {
+    vi.stubGlobal('fetch', () => reply(204))
+    await auth.logout()
+    vi.stubGlobal('fetch', (url: string) => (url.endsWith('/me') ? reply(200, newUser) : reply(204)))
+    await auth.login('b', 'b')
+  }
+
+  it('stale_me_success_after_logout_and_relogin_does_not_overwrite_new_user', async () => {
+    const auth = useAuthStore()
+    let answer!: (r: Response) => void
+    vi.stubGlobal('fetch', () => new Promise<Response>(resolve => (answer = resolve)))
+    const stale = auth.fetchMe()
+    const newUser = { id: 2, displayName: 'B', isAdmin: false }
+    // The old pending call keeps its resolver; swap fetch for the logout/login flow.
+    const pending = answer
+    await relogin(auth, newUser)
+    pending(new Response(JSON.stringify(me), { status: 200 }))
+    await stale
+    expect(auth.me).toEqual(newUser)
+  })
+
+  it('stale_me_401_after_logout_and_relogin_does_not_clear_new_user', async () => {
+    const auth = useAuthStore()
+    let answer!: (r: Response) => void
+    vi.stubGlobal('fetch', () => new Promise<Response>(resolve => (answer = resolve)))
+    const stale = auth.fetchMe()
+    const pending = answer
+    const newUser = { id: 2, displayName: 'B', isAdmin: false }
+    await relogin(auth, newUser)
+    pending(new Response(null, { status: 401 }))
+    await stale
+    expect(auth.me).toEqual(newUser)
+  })
+})
+
 describe('safeRedirect', () => {
   it.each([
     ['/office?x=1', '/office?x=1'],
