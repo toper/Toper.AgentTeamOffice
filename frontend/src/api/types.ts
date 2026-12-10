@@ -106,10 +106,14 @@ export interface AdminUser {
   isAdmin: boolean
   isActive: boolean
   keyCount: number
+  /** Created by plugin enrollment: no password, never an admin. */
+  isPluginAccount: boolean
 }
 
 /** GET /api/admin/keys (one item) */
 export interface AdminKey extends ApiKeyView {
   userId: number
   userDisplayName: string
+  /** The key belongs to a plugin account (the plugin re-enrolls after a revoke). */
+  isPluginAccount: boolean
 }

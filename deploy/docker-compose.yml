@@ -34,6 +34,9 @@ services:
       ATO_IDLE_TIMEOUT_MINUTES: ${ATO_IDLE_TIMEOUT_MINUTES:-30}
       ATO_SUBAGENT_TIMEOUT_MINUTES: ${ATO_SUBAGENT_TIMEOUT_MINUTES:-10}
       ATO_INGEST_PER_KEY_PER_SECOND: ${ATO_INGEST_PER_KEY_PER_SECOND:-20}
+      # Kod zespołu dla pluginu Claude Code (samorejestracja). Losowy, tylko w sekretach wdrożenia;
+      # puste = rejestracja wyłączona (POST /api/v1/enroll odpowiada 404).
+      ATO_ENROLL_CODE: ${ATO_ENROLL_CODE:-}
     volumes:
       - agent-team-office-data:/data
 

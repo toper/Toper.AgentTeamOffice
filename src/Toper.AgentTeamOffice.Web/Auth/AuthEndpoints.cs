@@ -92,6 +92,7 @@ public static class AuthEndpoints
 
             var user = await db.Users.FirstOrDefaultAsync(u => u.Login == body.Login);
             if (user is null || !user.IsActive) return Results.Unauthorized();
+            if (user.IsPluginAccount) return Results.Unauthorized(); // no password; never verified against the empty hash
             if (hasher.VerifyHashedPassword(user, user.PasswordHash, body.Password) == PasswordVerificationResult.Failed)
                 return Results.Unauthorized();
 

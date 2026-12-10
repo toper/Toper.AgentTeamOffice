@@ -7,6 +7,11 @@ export function errorStatus(e: unknown): number {
   return e instanceof HttpError ? e.status : 0
 }
 
+/** `error` code from the JSON body of a failed api() call (e.g. "name_taken"); null when there was none. */
+export function errorCode(e: unknown): string | null {
+  return e instanceof HttpError ? e.code : null
+}
+
 /** "<action> (HTTP n)." or the server-unavailable message for network errors. */
 export function errorMessage(e: unknown, action: string): string {
   return statusMessage(errorStatus(e), action)

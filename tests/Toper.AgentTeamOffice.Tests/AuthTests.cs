@@ -118,6 +118,21 @@ public class AuthTests
     }
 
     [Fact]
+    public async Task Plugin_account_cannot_log_in_with_password()
+    {
+        using var app = NewApp();
+        var id = await TestUsers.AddPluginUserAsync(app, "anna");
+        string login;
+        using (var scope = app.Services.CreateScope())
+            login = scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.Single(u => u.Id == id).Login;
+        var client = app.CreateHttpsClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(client, login, "")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(client, login, "Haslo1234!")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
     public async Task Hub_negotiate_without_cookie_returns_401_not_redirect()
     {
         using var app = NewApp();

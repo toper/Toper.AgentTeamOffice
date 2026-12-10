@@ -6,6 +6,7 @@ using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
 using Toper.AgentTeamOffice.Web.Ingest;
 using Toper.AgentTeamOffice.Web.Office;
+using Toper.AgentTeamOffice.Web.Plugin;
 using Toper.AgentTeamOffice.Web.Profile;
 
 namespace Toper.AgentTeamOffice.Web.Admin;
@@ -48,7 +49,7 @@ public static partial class AdminEndpoints
                 .OrderBy(u => u.Id)
                 .Select(u => new
                 {
-                    u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsActive,
+                    u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsActive, u.IsPluginAccount,
                     KeyCount = db.ApiKeys.Count(k => k.UserId == u.Id && k.RevokedAt == null),
                 })
                 .ToListAsync();
@@ -96,10 +97,19 @@ public static partial class AdminEndpoints
 
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id);
             if (user is null) return Results.NotFound();
+            var displayName = body.DisplayName!.Trim();
+            if (user.IsPluginAccount)
+            {
+                // A plugin account has no password, so it must never become an admin; its name is its identity.
+                if (body.IsAdmin) return Results.BadRequest();
+                if (!PluginNames.TryNormalize(body.DisplayName, out displayName, out var key)) return Results.BadRequest();
+                if ((await PluginNames.FindByKeyAsync(db, key)).Any(u => u.Id != id))
+                    return Results.Conflict(new { error = "name_taken" }); // a bare 409 means a taken desk
+            }
             if (body.Desk is { } desk && await db.Users.AnyAsync(u => u.Id != id && u.Desk == desk)) return Results.Conflict();
 
             var visibleBefore = directory.IsVisible(id);
-            user.DisplayName = body.DisplayName!.Trim();
+            user.DisplayName = displayName;
             user.Color = body.Color!;
             user.Desk = body.Desk;
             user.IsAdmin = body.IsAdmin;
@@ -135,6 +145,7 @@ public static partial class AdminEndpoints
             if (!ValidPassword(body.Password)) return Results.BadRequest();
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id);
             if (user is null) return Results.NotFound();
+            if (user.IsPluginAccount) return Results.BadRequest(); // plugin accounts never log in with a password
             user.PasswordHash = hasher.HashPassword(user, body.Password!);
             user.SecurityStamp = User.NewSecurityStamp(); // ends the user's existing sessions
             await db.SaveChangesAsync();
@@ -147,7 +158,7 @@ public static partial class AdminEndpoints
                 .OrderBy(k => k.Id)
                 .Join(db.Users, k => k.UserId, u => u.Id, (k, u) => new
                 {
-                    k.Id, k.UserId, UserDisplayName = u.DisplayName, k.Name, k.Prefix, k.CreatedAt, k.LastUsedAt, k.RevokedAt,
+                    k.Id, k.UserId, UserDisplayName = u.DisplayName, u.IsPluginAccount, k.Name, k.Prefix, k.CreatedAt, k.LastUsedAt, k.RevokedAt,
                 })
                 .ToListAsync();
             return Results.Ok(keys);

@@ -1,4 +1,4 @@
-import type { AdminUser } from '../api/types'
+import type { AdminKey, AdminUser } from '../api/types'
 import { statusMessage } from '../errors'
 
 // Mirrors the validation of Admin/AdminEndpoints.cs (the server still enforces it).
@@ -92,12 +92,17 @@ export function validateUserForm(form: UserForm, ctx: UserFormContext): UserForm
 }
 
 /**
- * Maps a failed save to field errors. The server answers with a bare status code: 409 on edit can
- * only be a taken desk; on create it is a taken login or (if a desk was chosen) a desk taken meanwhile.
+ * Maps a failed save to field errors. 409 on edit is a taken name of a plugin account when the server
+ * sends `{ "error": "name_taken" }` (`code`), otherwise (bare 409) a taken desk; on create it is a taken
+ * login or (if a desk was chosen) a desk taken meanwhile.
  */
-export function userSaveErrors(status: number, form: UserForm, ctx: UserFormContext): UserFormErrors {
+export function userSaveErrors(status: number, form: UserForm, ctx: UserFormContext, code: string | null = null): UserFormErrors {
   if (status === 409) {
-    if (ctx.mode === 'edit') return { desk: 'Biurko zostało właśnie zajęte. Odśwież listę.' }
+    if (ctx.mode === 'edit') {
+      return code === 'name_taken'
+        ? { displayName: 'To imię jest już zajęte.' }
+        : { desk: 'Biurko zostało właśnie zajęte. Odśwież listę.' }
+    }
     if (form.desk === null) return { login: 'Login jest już zajęty.' }
     const both = 'Login jest już zajęty albo biurko zostało właśnie zajęte.'
     return { login: both, desk: both }
@@ -109,4 +114,16 @@ export function userSaveErrors(status: number, form: UserForm, ctx: UserFormCont
 
 export function validateResetPassword(password: string): string | null {
   return passwordError(password)
+}
+
+/** Active users without a desk (they do not appear in the office), ordered by id. */
+export function usersWithoutDesk(users: readonly AdminUser[]): AdminUser[] {
+  return users.filter(u => u.isActive && u.desk === null).sort((a, b) => a.id - b.id)
+}
+
+/** Confirmation before revoking a key; a plugin key only forces re-enrollment, so the text says how to cut a person off. */
+export function revokeKeyConfirmText(k: AdminKey): string {
+  const question = `Unieważnić klucz „${k.name}” użytkownika ${k.userDisplayName}?`
+  if (!k.isPluginAccount) return question
+  return `${question} To klucz z pluginu: unieważnienie wymusi ponowną rejestrację (plugin sam dostanie nowy klucz). Żeby odciąć osobę, zablokuj konto.`
 }

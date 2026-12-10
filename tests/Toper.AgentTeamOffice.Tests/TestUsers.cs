@@ -29,6 +29,25 @@ internal static class TestUsers
         return user.Id;
     }
 
+    /// <summary>An account as created by plugin enrollment: generated login, no password hash.</summary>
+    public static async Task<int> AddPluginUserAsync(TestApp app, string displayName, int? desk = null)
+    {
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var user = new User
+        {
+            Login = "plugin-" + Guid.NewGuid().ToString("N")[..12],
+            DisplayName = displayName,
+            PasswordHash = "",
+            IsPluginAccount = true,
+            Desk = desk,
+            CreatedAt = app.Time.GetUtcNow(),
+        };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+        return user.Id;
+    }
+
     public static async Task AssignDeskAsync(TestApp app, int userId, int desk)
     {
         using (var scope = app.Services.CreateScope())

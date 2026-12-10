@@ -168,9 +168,12 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
    | `ATO_IDLE_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń sesja w spoczynku znika z biura | `30` |
    | `ATO_SUBAGENT_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń subagent znika z biura | `10` |
    | `ATO_INGEST_PER_KEY_PER_SECOND` | limit zdarzeń na sekundę na klucz API (chwilowo do 2×) | `20` |
+   | `ATO_ENROLL_CODE` | kod zespołu dla pluginu Claude Code (samorejestracja `POST /api/v1/enroll`); losowy, długi, trzymany tylko w sekretach wdrożenia (nie w repozytorium); pusty = rejestracja wyłączona (404) | puste |
    | `ATO_DATA_DIR` | katalog danych (baza SQLite, klucze ciasteczek `dp-keys/`); dla `docker run` / poza Dockerem, compose go nie przekazuje i montuje wolumen w `/data` | `/data` |
 
    Liczby muszą być większe od zera: zero lub liczba ujemna oznacza wartość domyślną (z ostrzeżeniem w logu). Hasło `ATO_ADMIN_PASSWORD` jest sprawdzane tylko przy zakładaniu pierwszego admina: za krótkie zatrzymuje start z czytelnym błędem, a przy istniejącej bazie nie ma znaczenia.
+
+   **Ryzyko samorejestracji (`ATO_ENROLL_CODE`).** Konto z pluginu rozpoznawane jest wyłącznie po imieniu (bez rozróżniania wielkości liter i nadmiarowych spacji), więc dwie osoby o tym samym imieniu trafią na jedno konto. Każdy, kto zna kod zespołu, może podać imię istniejącego konta z pluginu i dostać do niego klucz (konta z hasłem i admini są nieosiągalni: takie imię daje 409). Unieważnienie klucza konta z pluginu tylko wymusza ponowną rejestrację – plugin sam dostanie nowy klucz. Żeby odciąć osobę, zablokuj jej konto (odznacz „Aktywny” w panelu admina). Nowe konto dostaje najniższe wolne biurko; gdy wolnych brak, trafia na listę „Bez biurka” w panelu admina.
 
 3. **Deploy the stack.** Portainer zbuduje obraz `agent-team-office:latest` z `deploy/Dockerfile` i uruchomi usługę z `restart: unless-stopped` oraz wolumenem `agent-team-office-data`. Stan zdrowia widać w Portainerze (healthcheck na `/healthz`).
 4. **Najpierw ustaw poprawnie `ATO_KNOWN_PROXIES`** (sekcja niżej) i sprawdź `curl` z tej sekcji: bez tego API odrzuca żądania z proxy. Potem wejdź na adres biura i zaloguj się kontem z `ATO_ADMIN_LOGIN` / `ATO_ADMIN_PASSWORD`. Konto admina powstaje przy pierwszym starcie; zmiana tych zmiennych później **nie** zmienia istniejącego konta. Hasło zmienisz w „Mój profil”. W panelu „Admin” dodaj konta kolegom i przypisz im biurka.
