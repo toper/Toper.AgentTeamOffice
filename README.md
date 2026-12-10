@@ -251,6 +251,21 @@ Hook działa asynchronicznie i milczy przy błędach, więc wyłączony serwer n
 
 Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, ostatni człon katalogu, gałąź, tytuł sesji) i nic poza nią. Tytuł sesji nadaje Claude Code i może on streszczać pierwszy prompt: żeby go nie wysyłać, dopisz w `env` zmienną `"ATO_SEND_TITLE": "0"`.
 
+### Instalacja przez plugin `biuro`
+
+Zamiast kroków powyżej możesz zainstalować plugin `biuro` z firmowego katalogu pluginów Claude Code (adres katalogu dostaniesz od admina). Konto, klucz i hooki plugin zakłada sam.
+
+1. Dodaj firmowy katalog pluginów i zainstaluj z niego plugin `biuro` (`/plugin`). Przy instalacji Claude Code zapyta o **imię widoczne w biurze**.
+2. Zacznij nową sesję Claude Code. Przy pierwszym starcie plugin rejestruje Cię w biurze i pokazuje komunikat „Zarejestrowano w biurze jako <imię>”. Jeśli rejestracja się nie uda (np. zły kod zespołu albo zablokowane konto), zobaczysz powód. Gdy serwer nie odpowiada, plugin milczy i próbuje przy kolejnej sesji.
+3. **`/biuro:otworz`** otwiera biuro w przeglądarce, od razu zalogowane na Twoje konto (jednorazowy link, nie pojawia się w rozmowie).
+4. **`/biuro:imie <nowe imię>`** zmienia imię w biurze. Biurko, klucz i sesje zostają.
+
+- Tytuł sesji wyłączysz w opcjach pluginu (`/plugin` → `biuro` → Configure options → „Wysyłaj tytuł sesji”).
+- Jeśli masz też ręczną konfigurację (`ATO_URL` / `ATO_KEY` w `settings.json`), ma ona pierwszeństwo: plugin niczego nie wysyła i nie musisz jej usuwać, ale zdarzenia idą ręczną ścieżką, na Twoje dotychczasowe konto.
+- Odinstalowanie pluginu usuwa klucz z Twojego komputera. Konto w biurze zostaje, a admin może je zablokować.
+
+**Dla utrzymującego:** plugin zawiera kopie skryptów z `hooks/`. Po każdej zmianie w `hooks/` uruchom `tools/Sync-PluginHooks.ps1 -PluginRepo <ścieżka do klonu firmowego repozytorium pluginów>`. Skrypt kopiuje oba pliki bajt w bajt do `plugins/biuro/scripts` i przypomina o podbiciu `version` w `plugins/biuro/.claude-plugin/plugin.json`.
+
 ## 🔬 Zweryfikowane pola
 
 Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej instancji za Nginx Proxy Managerem: osobny proces `claude -p` z konfiguracją z „Mój profil”, subagent Explore, odczyty, wyszukiwanie, edycja pliku i komenda w Bash.
