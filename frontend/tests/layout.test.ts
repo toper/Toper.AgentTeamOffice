@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { computeLayout, type Point, type ShelfSlot } from '../src/scene/layout'
+import { computeLayout, DESK_DEPTH, DESK_PITCH, type DeskSlot, type Point, type ShelfSlot } from '../src/scene/layout'
 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
+const forward = (facing: number): Point => [Math.sin(facing), Math.cos(facing)]
+/** How far `p` lies ahead of a desk, along the seated person's view (negative = behind them). */
+const ahead = (d: DeskSlot, p: Point) => {
+  const [fx, fz] = forward(d.facing)
+  return (p[0] - d.position[0]) * fx + (p[1] - d.position[1]) * fz
+}
 
 type Rect = { min: Point; max: Point }
 const rect = ([x, z]: Point, left: number, right: number, back: number, front: number): Rect => ({
@@ -10,20 +16,21 @@ const rect = ([x, z]: Point, left: number, right: number, back: number, front: n
 })
 const overlap = (a: Rect, b: Rect) =>
   a.min[0] < b.max[0] && b.min[0] < a.max[0] && a.min[1] < b.max[1] && b.min[1] < a.max[1]
-/** Desk, chair, helper stools and subagent spots. */
-const deskArea = (position: Point) => rect(position, 1.7, 1.7, 0.7, 2)
-/** Bookcases (0.5 deep) plus the browsing area in front, as an axis-aligned box for any facing. */
-function shelfArea(s: ShelfSlot): Rect {
-  const corners = [-1, 1].flatMap(a => [-0.3, 1.3].map(f => [(a * s.width) / 2, f]))
-  const pts = corners.map(([along, fwd]) => [
-    s.position[0] + along * Math.cos(s.facing) + fwd * Math.sin(s.facing),
-    s.position[1] - along * Math.sin(s.facing) + fwd * Math.cos(s.facing),
-  ])
+/** Axis-aligned box around a local rectangle (x along, z forward) placed at `origin` with yaw `facing`. */
+function box(origin: Point, facing: number, along: [number, number], fwd: [number, number]): Rect {
+  const pts = along.flatMap(a => fwd.map(f => [
+    origin[0] + a * Math.cos(facing) + f * Math.sin(facing),
+    origin[1] - a * Math.sin(facing) + f * Math.cos(facing),
+  ]))
   return {
     min: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1]))],
     max: [Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],
   }
 }
+/** Desk top plus the chair, stools and subagent spots behind the seated person (up to 2.35 back). */
+const deskArea = (d: DeskSlot) => box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-2.35, DESK_DEPTH / 2])
+/** Bookcases (0.5 deep) plus the browsing area in front. */
+const shelfArea = (s: ShelfSlot) => box(s.position, s.facing, [-s.width / 2, s.width / 2], [-0.3, 1.3])
 /** The way in through the door. */
 const doorPath = (door: Point) => rect(door, 1, 1, 1.5, 0)
 
@@ -37,11 +44,37 @@ describe('computeLayout', () => {
     }
   })
 
-  it('desks_do_not_overlap', () => {
-    const { desks } = computeLayout(20)
+  it('desks_and_their_spots_do_not_overlap', () => {
+    const EPS = 1e-6 // back-to-back partners touch along the join
+    const shrink = (r: Rect): Rect => ({ min: [r.min[0] + EPS, r.min[1] + EPS], max: [r.max[0] - EPS, r.max[1] - EPS] })
+    for (let n = 0; n <= 20; n++) {
+      const { desks } = computeLayout(n)
+      for (const a of desks)
+        for (const b of desks) if (a !== b) expect(overlap(shrink(deskArea(a)), shrink(deskArea(b)))).toBe(false)
+    }
+  })
 
-    for (const a of desks)
-      for (const b of desks) if (a !== b) expect(dist(a.position, b.position)).toBeGreaterThanOrEqual(2.5)
+  it('desks_pair_up_back_to_back', () => {
+    for (let n = 0; n <= 20; n++) {
+      const { desks } = computeLayout(n)
+      const islands = [desks.slice(0, Math.ceil(n / 2)), desks.slice(Math.ceil(n / 2))]
+      for (const island of islands)
+        for (let j = 0; j + 1 < island.length; j += 2) {
+          const [a, b] = [island[j], island[j + 1]]
+          // Facing each other across the join, with the back edges meeting.
+          expect(Math.abs(Math.abs(a.facing - b.facing) - Math.PI)).toBeLessThan(1e-9)
+          expect(dist(a.position, b.position)).toBeCloseTo(DESK_DEPTH, 6)
+          expect(ahead(a, b.position)).toBeCloseTo(DESK_DEPTH, 6)
+        }
+      // Two islands, balanced.
+      expect(Math.abs(islands[0].length - islands[1].length)).toBeLessThanOrEqual(1)
+    }
+  })
+
+  it('seat_and_spots_are_on_the_outer_side', () => {
+    for (let n = 1; n <= 20; n++)
+      for (const d of computeLayout(n).desks)
+        for (const p of [d.seat, ...d.helperSpots, ...d.subagentSpots]) expect(ahead(d, p)).toBeLessThan(-0.5)
   })
 
   it('each_desk_has_2_helper_and_4_subagent_spots', () => {
@@ -57,7 +90,7 @@ describe('computeLayout', () => {
       return room.width * room.depth
     }
 
-    expect(area(4)).toBeGreaterThan(area(1))
+    for (let n = 1; n <= 20; n++) expect(area(n)).toBeGreaterThanOrEqual(area(n - 1))
     expect(area(12)).toBeGreaterThan(area(4))
     expect(area(20)).toBeGreaterThan(area(12))
   })
@@ -66,7 +99,7 @@ describe('computeLayout', () => {
     for (let n = 0; n <= 20; n++) {
       const { room, desks, shelves, door, kitchen } = computeLayout(n)
       const occupied: Rect[] = [
-        ...desks.map(d => deskArea(d.position)),
+        ...desks.map(deskArea),
         ...shelves.map(shelfArea),
         doorPath(door),
       ]
@@ -107,7 +140,7 @@ describe('computeLayout', () => {
   it('library_is_reachable_and_clear_of_desks_kitchen_and_door', () => {
     for (let n = 0; n <= 20; n++) {
       const { room, desks, shelves, door, kitchen } = computeLayout(n)
-      const blocked: Rect[] = [...desks.map(d => deskArea(d.position)), kitchen, doorPath(door)]
+      const blocked: Rect[] = [...desks.map(deskArea), kitchen, doorPath(door)]
 
       for (const s of shelves) {
         const area = shelfArea(s)
