@@ -1,0 +1,94 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
+using Toper.AgentTeamOffice.Web.Data;
+
+namespace Toper.AgentTeamOffice.Tests;
+
+public class AuthTests
+{
+    // The fake clock starts at the real "now": the auth cookie's expiry is computed from the
+    // TimeProvider, and the HttpClient cookie container (real clock) would drop an expired cookie.
+    private static TestApp NewApp() => new(
+        new Dictionary<string, string?>
+        {
+            ["ATO_ADMIN_LOGIN"] = "admin",
+            ["ATO_ADMIN_PASSWORD"] = "Haslo123!",
+        },
+        time: new FakeTimeProvider(DateTimeOffset.UtcNow));
+
+    private static Task<HttpResponseMessage> Login(HttpClient c, string login, string password) =>
+        c.PostAsJsonAsync("/api/auth/login", new { login, password });
+
+    [Fact]
+    public async Task Seeder_creates_admin_when_db_empty()
+    {
+        using var app = NewApp();
+        var client = app.CreateHttpsClient();
+
+        var login = await Login(client, "admin", "Haslo123!");
+        Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+
+        var me = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
+        Assert.True(me.GetProperty("isAdmin").GetBoolean());
+        Assert.Equal("admin", me.GetProperty("login").GetString());
+    }
+
+    [Fact]
+    public async Task Login_wrong_password_returns_401()
+    {
+        using var app = NewApp();
+        var client = app.CreateHttpsClient();
+
+        var response = await Login(client, "admin", "zle");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Me_without_cookie_returns_401_not_redirect()
+    {
+        using var app = NewApp();
+        var client = app.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+        var response = await client.GetAsync("/api/auth/me");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Login_is_rate_limited_after_10_attempts()
+    {
+        using var app = NewApp();
+        var client = app.CreateHttpsClient();
+
+        for (var i = 0; i < 10; i++)
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, (await Login(client, "admin", "zle")).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await Login(client, "admin", "zle")).StatusCode);
+        // A different login name has its own partition.
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Login(client, "ktos", "zle")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Deactivated_user_cookie_is_rejected()
+    {
+        using var app = NewApp();
+        var client = app.CreateHttpsClient();
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(client, "admin", "Haslo123!")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+
+        using (var scope = app.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Users.Single().IsActive = false;
+            await db.SaveChangesAsync();
+        }
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+}
