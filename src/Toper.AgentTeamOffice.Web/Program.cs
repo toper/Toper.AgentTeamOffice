@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Toper.AgentTeamOffice.Web;
+using Toper.AgentTeamOffice.Web.Admin;
 using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
 using Toper.AgentTeamOffice.Web.Ingest;
@@ -45,6 +46,7 @@ app.UseAuthorization();
 app.MapHealthChecks("/healthz");
 app.MapAuthEndpoints();
 app.MapProfileEndpoints();
+app.MapAdminEndpoints();
 app.MapIngestEndpoints();
 app.MapHub<OfficeHub>("/hubs/office").RequireAuthorization();
 

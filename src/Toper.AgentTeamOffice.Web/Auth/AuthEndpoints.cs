@@ -51,10 +51,11 @@ public static class AuthEndpoints
     private static async Task ValidateActiveAsync(CookieValidatePrincipalContext ctx)
     {
         var idClaim = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
-        var active = int.TryParse(idClaim, out var id)
+        var wasAdmin = ctx.Principal?.IsInRole(AdminRole) ?? false;
+        var valid = int.TryParse(idClaim, out var id)
             && await ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>()
-                .Users.AnyAsync(u => u.Id == id && u.IsActive);
-        if (!active)
+                .Users.AnyAsync(u => u.Id == id && u.IsActive && u.IsAdmin == wasAdmin);
+        if (!valid)
         {
             ctx.RejectPrincipal();
             await ctx.HttpContext.SignOutAsync();
