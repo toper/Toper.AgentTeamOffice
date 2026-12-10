@@ -1,3 +1,4 @@
+using System.Net.Http.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
 using Toper.AgentTeamOffice.Web.Data;
@@ -49,7 +50,7 @@ internal static class TestUsers
     public static async Task<HttpClient> LoggedInClientAsync(TestApp app, string login, string password)
     {
         var client = app.CreateHttpsClient();
-        var response = await System.Net.Http.Json.HttpClientJsonExtensions.PostAsJsonAsync(client, "/api/auth/login", new { login, password });
+        var response = await client.PostAsJsonAsync("/api/auth/login", new { login, password });
         response.EnsureSuccessStatusCode();
         return client;
     }
