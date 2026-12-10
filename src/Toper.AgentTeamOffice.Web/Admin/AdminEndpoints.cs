@@ -103,7 +103,8 @@ public static partial class AdminEndpoints
                 // A plugin account has no password, so it must never become an admin; its name is its identity.
                 if (body.IsAdmin) return Results.BadRequest();
                 if (!PluginNames.TryNormalize(body.DisplayName, out displayName, out var key)) return Results.BadRequest();
-                if ((await PluginNames.FindByKeyAsync(db, key)).Any(u => u.Id != id)) return Results.Conflict();
+                if ((await PluginNames.FindByKeyAsync(db, key)).Any(u => u.Id != id))
+                    return Results.Conflict(new { error = "name_taken" }); // a bare 409 means a taken desk
             }
             if (body.Desk is { } desk && await db.Users.AnyAsync(u => u.Id != id && u.Desk == desk)) return Results.Conflict();
 

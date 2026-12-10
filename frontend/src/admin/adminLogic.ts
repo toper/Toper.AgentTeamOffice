@@ -92,12 +92,17 @@ export function validateUserForm(form: UserForm, ctx: UserFormContext): UserForm
 }
 
 /**
- * Maps a failed save to field errors. The server answers with a bare status code: 409 on edit can
- * only be a taken desk; on create it is a taken login or (if a desk was chosen) a desk taken meanwhile.
+ * Maps a failed save to field errors. 409 on edit is a taken name of a plugin account when the server
+ * sends `{ "error": "name_taken" }` (`code`), otherwise (bare 409) a taken desk; on create it is a taken
+ * login or (if a desk was chosen) a desk taken meanwhile.
  */
-export function userSaveErrors(status: number, form: UserForm, ctx: UserFormContext): UserFormErrors {
+export function userSaveErrors(status: number, form: UserForm, ctx: UserFormContext, code: string | null = null): UserFormErrors {
   if (status === 409) {
-    if (ctx.mode === 'edit') return { desk: 'Biurko zostało właśnie zajęte. Odśwież listę.' }
+    if (ctx.mode === 'edit') {
+      return code === 'name_taken'
+        ? { displayName: 'To imię jest już zajęte.' }
+        : { desk: 'Biurko zostało właśnie zajęte. Odśwież listę.' }
+    }
     if (form.desk === null) return { login: 'Login jest już zajęty.' }
     const both = 'Login jest już zajęty albo biurko zostało właśnie zajęte.'
     return { login: both, desk: both }

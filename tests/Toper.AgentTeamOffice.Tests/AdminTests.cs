@@ -424,7 +424,9 @@ public class AdminTests
         await TestUsers.AddPluginUserAsync(app, "Ola");
         await TestUsers.AddUserAsync(app, "ala", Pass, isActive: false);
 
-        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("  OLA "))).StatusCode);
+        var taken = await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("  OLA "));
+        Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
+        Assert.Equal("name_taken", (await taken.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("ALA"))).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("Admin"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("an\u0007na"))).StatusCode);

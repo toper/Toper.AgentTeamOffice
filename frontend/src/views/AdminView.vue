@@ -15,7 +15,7 @@ import {
   type UserFormContext,
   type UserFormErrors,
 } from '../admin/adminLogic'
-import { errorMessage, errorStatus } from '../errors'
+import { errorCode, errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
 import { useAuthStore } from '../stores/auth'
 
@@ -91,7 +91,7 @@ async function save() {
     await load()
     if (savedSelf) await auth.fetchMe().catch(() => {})
   } catch (err) {
-    errors.value = userSaveErrors(errorStatus(err), f, context.value)
+    errors.value = userSaveErrors(errorStatus(err), f, context.value, errorCode(err))
   } finally {
     saving.value = false
   }

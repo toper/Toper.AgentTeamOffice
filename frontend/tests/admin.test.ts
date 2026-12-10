@@ -92,6 +92,12 @@ describe('admin logic', () => {
     })
   })
 
+  it('save_409_name_taken_on_edit_maps_to_display_name_and_bare_409_stays_desk', () => {
+    const form = userToForm(users[2]!)
+    expect(userSaveErrors(409, form, ctx(), 'name_taken')).toEqual({ displayName: 'To imię jest już zajęte.' })
+    expect(userSaveErrors(409, form, ctx(), null)).toEqual({ desk: 'Biurko zostało właśnie zajęte. Odśwież listę.' })
+  })
+
   it('save_other_statuses_map_to_a_form_error', () => {
     const form = userToForm(users[2]!)
     expect(userSaveErrors(400, form, ctx())).toEqual({ form: 'Serwer odrzucił dane. Sprawdź pola.' })
