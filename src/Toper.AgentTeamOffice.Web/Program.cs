@@ -39,6 +39,7 @@ builder.Services.AddSingleton<IOfficeSink>(sp => sp.GetRequiredService<OfficeBro
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OfficeBroadcaster>());
 builder.Services.AddHostedService<ExpiryService>();
 builder.Services.AddSingleton<PluginAccountService>();
+builder.Services.AddSingleton<LoginLinkStore>();
 builder.Services.AddSignalR();
 
 var app = builder.Build();

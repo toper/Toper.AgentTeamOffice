@@ -67,6 +67,8 @@ export interface Me {
   color: string
   desk: number | null
   isAdmin: boolean
+  /** Account created by the plugin: no password, keys come from the plugin. */
+  isPluginAccount: boolean
 }
 
 /** GET /api/profile/keys (one item) */

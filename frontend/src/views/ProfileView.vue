@@ -71,6 +71,7 @@ onMounted(loadKeys)
     <section>
       <h2>Klucze API</h2>
       <p class="muted">Klucz pozwala hookom Claude Code na Twoim komputerze wysyłać zdarzenia do biura.</p>
+      <p v-if="auth.me?.isPluginAccount">Konto z pluginu biuro: klucze wydaje plugin, tu możesz je unieważnić.</p>
       <p v-if="keysError" class="error" role="alert">{{ keysError }}</p>
       <p v-if="revokeError" class="error" role="alert">{{ revokeError }}</p>
       <table v-if="keys.length > 0">
@@ -98,10 +99,10 @@ onMounted(loadKeys)
         </tbody>
       </table>
       <p v-else class="muted">Nie masz jeszcze żadnego klucza.</p>
-      <p><button type="button" class="primary" @click="showNewKey = true">Nowy klucz</button></p>
+      <p v-if="!auth.me?.isPluginAccount"><button type="button" class="primary" @click="showNewKey = true">Nowy klucz</button></p>
     </section>
 
-    <section>
+    <section v-if="!auth.me?.isPluginAccount">
       <h2>Zmiana hasła</h2>
       <form class="stack" novalidate @submit.prevent="submitPassword">
         <label>
@@ -125,6 +126,6 @@ onMounted(loadKeys)
       </form>
     </section>
 
-    <NewKeyModal v-if="showNewKey" @created="loadKeys" @close="showNewKey = false" />
+    <NewKeyModal v-if="showNewKey && !auth.me?.isPluginAccount" @created="loadKeys" @close="showNewKey = false" />
   </main>
 </template>

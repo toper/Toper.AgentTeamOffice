@@ -17,6 +17,7 @@ public static class AuthEndpoints
     public const string SecurityStampClaim = "ato:stamp";
 
     public sealed record LoginRequest(string? Login, string? Password);
+    public sealed record LoginLinkRequest(string? Token);
 
     public static IServiceCollection AddOfficeAuth(this IServiceCollection services)
     {
@@ -100,6 +101,17 @@ public static class AuthEndpoints
             return Results.NoContent();
         }).RequireRateLimiting(RateLimits.Login);
 
+        // The token comes in the body (the SPA reads it from the URL fragment), never in the query string.
+        group.MapPost("/login-link", async (LoginLinkRequest body, LoginLinkStore links, AppDbContext db, HttpContext http) =>
+        {
+            if (links.Redeem(body.Token) is not { } userId) return Results.Unauthorized();
+            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
+            if (user is not { IsActive: true, IsPluginAccount: true }) return Results.Unauthorized();
+
+            await SignInAsync(http, user);
+            return Results.NoContent();
+        }).RequireRateLimiting(RateLimits.Login);
+
         group.MapPost("/logout", async (HttpContext http) =>
         {
             await http.SignOutAsync();
@@ -110,7 +122,7 @@ public static class AuthEndpoints
         {
             var id = int.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == id);
-            return Results.Ok(new { u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin });
+            return Results.Ok(new { u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsPluginAccount });
         }).RequireAuthorization();
 
         return app;

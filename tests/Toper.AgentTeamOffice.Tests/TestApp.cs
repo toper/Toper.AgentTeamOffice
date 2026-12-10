@@ -9,7 +9,7 @@ namespace Toper.AgentTeamOffice.Tests;
 
 /// <summary>
 /// Test host: temp ATO_DATA_DIR, Development environment by default, overridable
-/// configuration (ATO_* keys), optional web root (SPA files), FakeTimeProvider (starts at the real "now", so cookie expiry matches
+/// configuration (ATO_* keys), optional web root (SPA files), optional service overrides, FakeTimeProvider (starts at the real "now", so cookie expiry matches
 /// the HttpClient cookie container's real clock) and an https://localhost client.
 /// </summary>
 public sealed class TestApp : WebApplicationFactory<Program>
@@ -18,6 +18,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
     private readonly Dictionary<string, string?> _settings;
     private readonly string _environment;
     private readonly string? _webRoot;
+    private readonly Action<IServiceCollection>? _services;
 
     public FakeTimeProvider Time { get; }
 
@@ -25,10 +26,12 @@ public sealed class TestApp : WebApplicationFactory<Program>
         IDictionary<string, string?>? settings = null,
         string environment = "Development",
         FakeTimeProvider? time = null,
-        string? webRoot = null)
+        string? webRoot = null,
+        Action<IServiceCollection>? services = null)
     {
         _environment = environment;
         _webRoot = webRoot;
+        _services = services;
         Time = time ?? new FakeTimeProvider(DateTimeOffset.UtcNow);
         Directory.CreateDirectory(_dataDir);
         _settings = new Dictionary<string, string?> { ["ATO_DATA_DIR"] = _dataDir };
@@ -49,6 +52,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         {
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(Time);
+            _services?.Invoke(services);
         });
     }
 

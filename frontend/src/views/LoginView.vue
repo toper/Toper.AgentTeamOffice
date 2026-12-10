@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { HttpError } from '../api/http'
-import { serverUnavailableMessage } from '../errors'
+import { serverUnavailableMessage, tooManyAttemptsMessage } from '../errors'
 import { safeRedirect } from '../safeRedirect'
 import { useAuthStore } from '../stores/auth'
 
@@ -23,7 +23,7 @@ async function submit() {
     await router.replace(safeRedirect(route.query.redirect))
   } catch (e) {
     if (e instanceof HttpError && e.status === 401) error.value = 'Nieprawidłowy login lub hasło.'
-    else if (e instanceof HttpError && e.status === 429) error.value = 'Za dużo prób logowania. Spróbuj ponownie za chwilę.'
+    else if (e instanceof HttpError && e.status === 429) error.value = tooManyAttemptsMessage
     else error.value = 'Nie udało się zalogować. Spróbuj ponownie.'
   } finally {
     busy.value = false

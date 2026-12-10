@@ -56,17 +56,16 @@ public static partial class AdminEndpoints
             return Results.Ok(users);
         });
 
+        // Name checks and the writes that follow them run under the plugin-account gate, like enrollment:
+        // otherwise an enrollment and an admin write could both see a name as free.
         group.MapPost("/users", async (CreateUserRequest body, AppDbContext db, IPasswordHasher<User> hasher,
-            OfficeOptions options, UserDirectory directory, IOfficeSink sink, TimeProvider time) =>
+            OfficeOptions options, UserDirectory directory, IOfficeSink sink, TimeProvider time, PluginAccountService accounts) =>
         {
             var login = body.Login?.Trim();
             if (string.IsNullOrEmpty(login) || login.Length > 64
                 || !ValidPassword(body.Password)
                 || !ValidProfile(body.DisplayName, body.Color, body.Desk, options))
                 return Results.BadRequest();
-
-            if (await db.Users.AnyAsync(u => u.Login == login)) return Results.Conflict();
-            if (body.Desk is { } desk && await db.Users.AnyAsync(u => u.Desk == desk)) return Results.Conflict();
 
             var user = new User
             {
@@ -78,66 +77,82 @@ public static partial class AdminEndpoints
                 IsActive = true,
                 CreatedAt = time.GetUtcNow(),
             };
-            user.PasswordHash = hasher.HashPassword(user, body.Password!);
-            db.Users.Add(user);
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException) { return Results.Conflict(); }
+            user.PasswordHash = hasher.HashPassword(user, body.Password!); // slow: outside the gate
 
-            await directory.ReloadAsync();
-            if (directory.Find(user.Id) is { } view) sink.Publish([new UserUpdated(view)]);
-            return Results.Created($"/api/admin/users/{user.Id}", new { user.Id });
+            return await accounts.RunExclusiveAsync(async () =>
+            {
+                if (await db.Users.AnyAsync(u => u.Login == login)) return Results.Conflict();
+                if (body.Desk is { } desk && await db.Users.AnyAsync(u => u.Desk == desk)) return Results.Conflict();
+                if (await PluginNames.CollidesAsync(db, PluginNames.KeyOf(user.DisplayName), forPluginAccount: false))
+                    return Results.Conflict(new { error = "name_taken" }); // the name belongs to a plugin account
+
+                db.Users.Add(user);
+                try { await db.SaveChangesAsync(); }
+                catch (DbUpdateException) { return Results.Conflict(); }
+
+                await directory.ReloadAsync();
+                if (directory.Find(user.Id) is { } view) sink.Publish([new UserUpdated(view)]);
+                return Results.Created($"/api/admin/users/{user.Id}", new { user.Id });
+            });
         });
 
         group.MapPut("/users/{id:int}", async (int id, UpdateUserRequest body, ClaimsPrincipal principal, AppDbContext db,
-            OfficeOptions options, UserDirectory directory, OfficeState state, ApiKeyService keys, IOfficeSink sink) =>
+            OfficeOptions options, UserDirectory directory, OfficeState state, ApiKeyService keys, IOfficeSink sink,
+            PluginAccountService accounts) =>
         {
             if (!ValidProfile(body.DisplayName, body.Color, body.Desk, options)) return Results.BadRequest();
             if (id == int.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!) && (!body.IsActive || !body.IsAdmin))
                 return Results.BadRequest();
 
-            var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id);
-            if (user is null) return Results.NotFound();
-            var displayName = body.DisplayName!.Trim();
-            if (user.IsPluginAccount)
+            return await accounts.RunExclusiveAsync(async () =>
             {
-                // A plugin account has no password, so it must never become an admin; its name is its identity.
-                if (body.IsAdmin) return Results.BadRequest();
-                if (!PluginNames.TryNormalize(body.DisplayName, out displayName, out var key)) return Results.BadRequest();
-                if ((await PluginNames.FindByKeyAsync(db, key)).Any(u => u.Id != id))
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id);
+                if (user is null) return Results.NotFound();
+                var displayName = body.DisplayName!.Trim();
+                string key;
+                if (user.IsPluginAccount)
+                {
+                    // A plugin account has no password, so it must never become an admin; its name is its identity.
+                    if (body.IsAdmin) return Results.BadRequest();
+                    if (!PluginNames.TryNormalize(body.DisplayName, out displayName, out key)) return Results.BadRequest();
+                }
+                else key = PluginNames.KeyOf(displayName);
+                if (key != PluginNames.KeyOf(user.DisplayName)
+                    && await PluginNames.CollidesAsync(db, key, user.IsPluginAccount, exceptUserId: id))
                     return Results.Conflict(new { error = "name_taken" }); // a bare 409 means a taken desk
-            }
-            if (body.Desk is { } desk && await db.Users.AnyAsync(u => u.Id != id && u.Desk == desk)) return Results.Conflict();
+                if (body.Desk is { } desk && await db.Users.AnyAsync(u => u.Id != id && u.Desk == desk)) return Results.Conflict();
 
-            var visibleBefore = directory.IsVisible(id);
-            user.DisplayName = displayName;
-            user.Color = body.Color!;
-            user.Desk = body.Desk;
-            user.IsAdmin = body.IsAdmin;
-            if (user.IsActive && !body.IsActive) user.SecurityStamp = User.NewSecurityStamp(); // ends their sessions
-            user.IsActive = body.IsActive;
-            try { await db.SaveChangesAsync(); }
-            catch (DbUpdateException) { return Results.Conflict(); }
+                var visibleBefore = directory.IsVisible(id);
+                user.DisplayName = displayName;
+                user.Color = body.Color!;
+                user.Desk = body.Desk;
+                user.IsAdmin = body.IsAdmin;
+                if (user.IsActive && !body.IsActive) user.SecurityStamp = User.NewSecurityStamp(); // ends their sessions
+                user.IsActive = body.IsActive;
+                try { await db.SaveChangesAsync(); }
+                catch (DbUpdateException) { return Results.Conflict(); }
 
-            if (!body.IsActive) await keys.RevokeAllForUserAsync(id); // also invalidates the resolve cache
-            await directory.ReloadAsync();
+                if (!body.IsActive) await keys.RevokeAllForUserAsync(id); // also invalidates the resolve cache
+                await directory.ReloadAsync();
 
-            var deltas = new List<OfficeDelta>();
-            if (!body.IsActive || (visibleBefore && !directory.IsVisible(id)))
-            {
-                deltas.AddRange(state.RemoveUser(id));
-                if (visibleBefore) deltas.Add(new UserRemoved(id));
-            }
-            else if (directory.Find(id) is { } view)
-            {
-                deltas.Add(new UserUpdated(view));
-                // Clients dropped this user's sessions while the user was invisible: send them now.
-                if (!visibleBefore) deltas.AddRange(LiveDeltasOf(state, id));
-            }
-            // RemoveUser blocks late events of the user; only a deactivated user stays blocked
-            // (reactivation, or an active user losing the desk, must not drop their events).
-            if (body.IsActive) state.Unblock(id);
-            sink.Publish(deltas);
-            return Results.NoContent();
+                var deltas = new List<OfficeDelta>();
+                if (!body.IsActive || (visibleBefore && !directory.IsVisible(id)))
+                {
+                    deltas.AddRange(state.RemoveUser(id));
+                    if (visibleBefore) deltas.Add(new UserRemoved(id));
+                }
+                else if (directory.Find(id) is { } view)
+                {
+                    deltas.Add(new UserUpdated(view));
+                    // Clients dropped this user's sessions while the user was invisible: send them now.
+                    if (!visibleBefore) deltas.AddRange(LiveDeltasOf(state, id));
+                }
+                // RemoveUser blocks late events of the user; only a deactivated user stays blocked
+                // (reactivation, or an active user losing the desk, must not drop their events).
+                if (body.IsActive) state.Unblock(id);
+                sink.Publish(deltas);
+                return Results.NoContent();
+            });
         });
 
         group.MapPost("/users/{id:int}/reset-password", async (int id, ResetPasswordRequest body, AppDbContext db, IPasswordHasher<User> hasher) =>

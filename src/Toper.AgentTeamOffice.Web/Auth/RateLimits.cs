@@ -23,11 +23,11 @@ public static class RateLimits
     public const int MaxLoginBodyBytes = 4096;
 
     /// <summary>
-    /// Anonymous endpoints with small JSON bodies: POST/PUT bodies over <see cref="MaxLoginBodyBytes"/> get 413.
+    /// Endpoints with small JSON bodies that are read before (or without) authentication: POST/PUT bodies over <see cref="MaxLoginBodyBytes"/> get 413.
     /// Case-insensitive like routing; compared without a trailing slash, which routing also accepts.
     /// </summary>
     public static readonly FrozenSet<string> SmallBodyPaths =
-        new[] { LoginPath, "/api/v1/enroll" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        new[] { LoginPath, "/api/auth/login-link", "/api/v1/enroll", "/api/v1/me/name" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public static IServiceCollection AddOfficeRateLimits(this IServiceCollection services)
     {

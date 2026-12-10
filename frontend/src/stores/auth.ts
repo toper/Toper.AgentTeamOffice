@@ -41,6 +41,15 @@ export const useAuthStore = defineStore('auth', () => {
     await fetchMe()
   }
 
+  /** Signs in with a one-time login link token. Throws HttpError (401 invalid, used or expired token). */
+  async function loginWithLink(token: string): Promise<void> {
+    generation.value++
+    await api('/api/auth/login-link', { method: 'POST', body: { token } })
+    generation.value++
+    loggedOut.value = false
+    await fetchMe()
+  }
+
   /** Always logs out client-side (and clears the office state), even if the server call fails (then it rethrows). */
   async function logout(): Promise<void> {
     generation.value++
@@ -53,5 +62,5 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  return { me, loaded, loggedOut, generation, fetchMe, login, logout }
+  return { me, loaded, loggedOut, generation, fetchMe, login, loginWithLink, logout }
 })

@@ -93,6 +93,46 @@ describe('auth', () => {
   })
 })
 
+describe('login link', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('loginWithLink_posts_token_and_loads_me', async () => {
+    const auth = useAuthStore()
+    auth.loggedOut = true
+    const pluginMe = { ...me, isPluginAccount: true }
+    const fetch = vi.fn((url: string, _init?: RequestInit) => (url.endsWith('/me') ? reply(200, pluginMe) : reply(204)))
+    vi.stubGlobal('fetch', fetch)
+    const before = auth.generation
+
+    await auth.loginWithLink('token-0123456789abcdef')
+
+    expect(fetch).toHaveBeenCalledTimes(2)
+    const [url, init] = fetch.mock.calls[0]!
+    expect(url).toBe('/api/auth/login-link')
+    expect(init?.method).toBe('POST')
+    expect(JSON.parse(init?.body as string)).toEqual({ token: 'token-0123456789abcdef' })
+    expect(fetch.mock.calls[1]![0]).toBe('/api/auth/me')
+    expect(auth.me).toEqual(pluginMe)
+    expect(auth.loggedOut).toBe(false)
+    expect(auth.generation).toBeGreaterThan(before)
+  })
+
+  it('guard_allows_link_route_even_when_logged_in', async () => {
+    const auth = useAuthStore()
+    auth.me = me as never
+    auth.loaded = true
+    const fetch = vi.fn(() => reply(200, me))
+    vi.stubGlobal('fetch', fetch)
+
+    expect(await authGuard(route('/login/link', { public: true, linkLogin: true }))).toBe(true)
+    // Not loaded yet (fresh tab opened from the link): no session check needed either.
+    setActivePinia(createPinia())
+    expect(await authGuard(route('/login/link', { public: true, linkLogin: true }))).toBe(true)
+    expect(fetch).not.toHaveBeenCalled()
+  })
+})
+
 describe('auth session generation', () => {
   beforeEach(() => setActivePinia(createPinia()))
   afterEach(() => vi.unstubAllGlobals())

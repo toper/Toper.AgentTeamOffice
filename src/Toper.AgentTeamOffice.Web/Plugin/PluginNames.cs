@@ -41,7 +41,16 @@ public static class PluginNames
         return users.Where(u => KeyOf(u.DisplayName) == key).ToList();
     }
 
-    private static string KeyOf(string displayName)
+    /// <summary>
+    /// True when <paramref name="key"/> would give a second owner to an identity: for a plugin account any other
+    /// account with that key, for a password account (or admin) another plugin account with that key. Password
+    /// accounts may share a name with each other, as before plugin accounts existed.
+    /// </summary>
+    public static async Task<bool> CollidesAsync(AppDbContext db, string key, bool forPluginAccount, int? exceptUserId = null) =>
+        (await FindByKeyAsync(db, key)).Any(u => u.Id != exceptUserId && (forPluginAccount || u.IsPluginAccount));
+
+    /// <summary>Identity key of any stored or entered display name (also one that <see cref="TryNormalize"/> rejects).</summary>
+    public static string KeyOf(string displayName)
     {
         if (TryNormalize(displayName, out _, out var key)) return key;
         try { return KeyOfNormalized(Collapse(displayName)); }
