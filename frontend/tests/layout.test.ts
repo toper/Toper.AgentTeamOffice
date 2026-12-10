@@ -21,6 +21,13 @@ const ahead = (d: DeskSlot, p: Point) => {
   const [fx, fz] = forward(d.facing)
   return (p[0] - d.position[0]) * fx + (p[1] - d.position[1]) * fz
 }
+/** Sideways offset of `p` from the desk centre, across the seated person's view. */
+const side = (d: DeskSlot, p: Point) => {
+  const [fx, fz] = forward(d.facing)
+  return (p[0] - d.position[0]) * fz - (p[1] - d.position[1]) * fx
+}
+/** Half the length of the Kenney desk top at scene scale (0.725 natively × 2). */
+const DESK_HALF_WIDTH = 0.73
 
 type Rect = { min: Point; max: Point }
 const rect = ([x, z]: Point, left: number, right: number, back: number, front: number): Rect => ({
@@ -108,9 +115,14 @@ describe('computeLayout', () => {
       for (const d of computeLayout(n).desks) {
         // The chair (~0.45 half-depth) stands clear of the desk's front edge.
         expect(ahead(d, d.seat)).toBeLessThanOrEqual(-(DESK_DEPTH / 2 + 0.45))
-        // Subagents behind the chair, helpers beside it; nobody at or across the desk.
+        // Subagents behind the chair; helpers on the desk side of the chair (away from the arc),
+        // beside the desk's end on the person's half, never across it.
         for (const s of d.subagentSpots) expect(ahead(d, s.position)).toBeLessThan(ahead(d, d.seat))
-        for (const s of d.helperSpots) expect(ahead(d, s.position)).toBeLessThan(-DESK_DEPTH / 2)
+        for (const s of d.helperSpots) {
+          expect(ahead(d, s.position)).toBeGreaterThan(ahead(d, d.seat))
+          expect(ahead(d, s.position)).toBeLessThan(0)
+          expect(Math.abs(side(d, s.position))).toBeGreaterThanOrEqual(DESK_HALF_WIDTH + 0.5)
+        }
         expect(ahead(d, d.overflowBadgeSpot)).toBeLessThan(Math.min(...d.subagentSpots.map(s => ahead(d, s.position))))
       }
   })
@@ -131,8 +143,12 @@ describe('computeLayout', () => {
       const span = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI
       expect(span).toBeGreaterThanOrEqual(120)
       expect(span).toBeLessThanOrEqual(130)
-      // Helpers face the desk, like the person at it.
-      for (const s of d.helperSpots) expect(s.facing).toBe(d.facing)
+      // Helpers look at the desk.
+      for (const s of d.helperSpots) {
+        const [fx, fz] = forward(s.facing)
+        const to = [d.position[0] - s.position[0], d.position[1] - s.position[1]]
+        expect((fx * to[0] + fz * to[1]) / Math.hypot(to[0], to[1])).toBeGreaterThan(0.99)
+      }
     }
   })
 

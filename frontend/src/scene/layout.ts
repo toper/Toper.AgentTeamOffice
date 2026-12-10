@@ -94,10 +94,13 @@ const ARC_REACH = ARC_RADIUS * Math.sin((64 * Math.PI) / 180)
  * (arcs touch but do not interpenetrate). Rounded up to 0.1: 3.9.
  */
 export const DESK_PITCH = Math.ceil((2 * ARC_REACH + MIN_SPOT_DISTANCE) * 10) / 10
-/** Helpers stand beside the chair, a little towards the desk, clear of the arc and the neighbours. */
+/**
+ * Helpers stand at the ends of the desk, on the desk side of the chair (away from the subagent arc
+ * behind it), clear of the neighbours, and face the desk.
+ */
 const HELPERS: Point[] = [
-  [-1.15, -0.35],
-  [1.15, -0.35],
+  [-1.35, -0.9],
+  [1.35, -0.9],
 ]
 /** The "+N" badge sits this far behind the arc. */
 const BADGE_GAP = 0.45
@@ -105,14 +108,14 @@ const BADGE_GAP = 0.45
  * Half-width of an island's occupied strip, from its centre line: half a desk, the seat, the arc
  * and the badge behind it, rounded up to 0.1 (3.9).
  */
-const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS + BADGE_GAP) * 10) / 10
+export const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS + BADGE_GAP) * 10) / 10
 /** Free aisle between the strips of neighbouring islands (walkable). */
 const WALKWAY = 1.6
 /** Wide enough for low bookcases under the windows plus a walkway in front of them. */
-const SIDE_MARGIN = 2
-const LIBRARY_DEPTH = 2.4
+export const SIDE_MARGIN = 2
+export const LIBRARY_DEPTH = 2.4
 /** Strip along the front edge: the way in from the door and the coffee corner. */
-const FRONT_DEPTH = 3
+export const FRONT_DEPTH = 3
 const BACK_SHELF_WIDTH = 4.4
 const SIDE_SHELF_WIDTH = 3.2
 /** Bookcase centre distance from the wall. */
@@ -166,7 +169,10 @@ function desk(index: number, position: Point, facing: number): DeskSlot {
     facing,
     seat,
     sitPosition: place(position, [0, SEAT_DISTANCE - SIT_FORWARD], facing),
-    helperSpots: HELPERS.map(([x, z]) => ({ position: place(position, [SEAT[0] + x, SEAT[1] + z], facing), facing })),
+    helperSpots: HELPERS.map(([x, z]) => {
+      const p = place(position, [SEAT[0] + x, SEAT[1] + z], facing)
+      return { position: p, facing: round(Math.atan2(position[0] - p[0], position[1] - p[1])) }
+    }),
     subagentSpots: SUBAGENT_ANGLES.map(onArc),
     overflowBadgeSpot: place(position, [0, SEAT[1] + ARC_RADIUS + BADGE_GAP], facing),
   }

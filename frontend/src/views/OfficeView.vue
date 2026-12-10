@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { connectOffice, type OfficeConnection } from '../api/officeHub'
 import type { ActorState, SessionView, UserView } from '../api/types'
@@ -24,8 +24,6 @@ const stateLabels: Record<ActorState, string> = {
   waiting: 'czeka na decyzję',
   idle: 'bezczynny',
 }
-
-const connectionLabels = { connecting: 'łączenie…', online: 'na żywo', offline: 'brak połączenia' }
 
 // Users without a desk do not appear in the office.
 const desks = computed(() =>
@@ -53,8 +51,14 @@ const deskOwners = computed(() => {
   return owners
 })
 
+/** Plain copies of the live sessions and subagents for the scene's characters. */
+const live = computed(() => ({
+  sessions: [...office.sessions.values()].map(s => toRaw(s)),
+  subagents: [...office.subagents.values()].map(a => toRaw(a)),
+}))
+
 function syncOwners() {
-  for (let i = 1; i <= office.deskCount; i++) scene?.setDeskOwner(i, deskOwners.value.get(i) ?? null)
+  scene?.setDeskOwners(deskOwners.value)
 }
 
 async function startScene() {
@@ -79,6 +83,14 @@ async function startScene() {
       { immediate: true },
     ),
     watch(deskOwners, syncOwners),
+    // Only real data reaches the scene: its first sync with it places everyone without a procession.
+    watch(
+      [live, () => office.loaded],
+      ([input, loaded]) => {
+        if (loaded) scene?.setOffice(input)
+      },
+      { immediate: true },
+    ),
   ]
   const loaded = await retryWithBackoff(() => sceneRef.loadModels(), MODEL_RETRY_DELAYS, stopRetries.signal, (_, error) => {
     console.error('Nie udało się wczytać modeli 3D biura.', error)
@@ -105,13 +117,8 @@ onUnmounted(() => {
 
 <template>
   <main class="office">
-    <header>
-      <h1>Biuro</h1>
-      <span :class="['status', office.connection]">{{ connectionLabels[office.connection] }}</span>
-      <span>
-        Osoby: {{ office.counts.people }} · sesje: {{ office.counts.sessions }} · subagenci: {{ office.counts.subagents }}
-      </span>
-    </header>
+    <!-- Counts and the connection status are in the top bar. -->
+    <h1 class="visually-hidden">Biuro</h1>
 
     <div v-show="!sceneError" ref="sceneHost" class="scene" aria-hidden="true"></div>
     <p v-if="sceneError" class="error" role="status">{{ sceneError }}</p>
@@ -173,6 +180,90 @@ onUnmounted(() => {
   white-space: nowrap;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
 }
+.scene :deep(.task-plate),
+.scene :deep(.helper-plate) {
+  pointer-events: auto;
+  max-width: 13rem;
+  padding: 0.1rem 0.45rem;
+  border-radius: 6px;
+  background: rgb(255 255 255 / 0.92);
+  color: #2b2b2b;
+  font-size: 0.66rem;
+  line-height: 1.25;
+  text-align: center;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
+}
+.scene :deep(.helper-plate) {
+  max-width: 11rem;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.6rem;
+}
+/* Task plate hangs just below the desk's name plate (zero-size anchor at the same point). */
+.scene :deep(.task-anchor) {
+  position: relative;
+  width: 0;
+  height: 0;
+}
+.scene :deep(.task-anchor > .task-plate) {
+  position: absolute;
+  left: 0;
+  top: 0.75rem;
+  transform: translateX(-50%);
+  width: max-content;
+}
+/* Zoomed out: only the essentials, so plates do not cover each other. */
+.scene :deep(.far .line2),
+.scene :deep(.far .character-label.subagent),
+.scene :deep(.compact .character-label.subagent) {
+  display: none;
+}
+.scene :deep(.line1) {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scene :deep(.line2) {
+  color: #555;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.scene :deep(.character-label) {
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  background: rgb(43 43 43 / 0.72);
+  color: #fff;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+.scene :deep(.character-label.subagent) {
+  font-size: 0.58rem;
+}
+.scene :deep(.bubble) {
+  min-width: 1.4rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  background: #fff;
+  color: #2b2b2b;
+  font-size: 0.9rem;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.scene :deep(.bubble.alert) {
+  background: #f28c18;
+  color: #fff;
+}
+.scene :deep(.overflow-badge) {
+  padding: 0.05rem 0.45rem;
+  border-radius: 999px;
+  background: #2b2b2b;
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -187,21 +278,6 @@ onUnmounted(() => {
 footer {
   font-size: 0.8rem;
   color: #666;
-}
-header {
-  display: flex;
-  gap: 1rem;
-  align-items: center;
-}
-h1 {
-  margin: 0;
-  font-size: 1.3rem;
-}
-.status.online {
-  color: #1e7b34;
-}
-.status.offline {
-  color: #b3261e;
 }
 .desks > li {
   margin: 0.75rem 0;
