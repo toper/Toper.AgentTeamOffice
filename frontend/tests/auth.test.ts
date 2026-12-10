@@ -1,0 +1,76 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import type { RouteLocationNormalized, Router } from 'vue-router'
+import { useAuthStore } from '../src/stores/auth'
+import { useOfficeStore } from '../src/stores/office'
+import { authGuard } from '../src/routerGuard'
+import { redirectToLoginIfLoggedOut } from '../src/sessionLost'
+import { safeRedirect } from '../src/safeRedirect'
+import { session, user } from './fixtures'
+
+const me = { id: 1, displayName: 'A', isAdmin: false }
+const reply = (status: number, body?: unknown) =>
+  Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status }))
+const route = (path: string, meta: object = {}) => ({ path, fullPath: path, meta }) as unknown as RouteLocationNormalized
+
+describe('auth', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('logout_clears_me_and_office_even_when_post_fails', async () => {
+    const auth = useAuthStore()
+    auth.me = me as never
+    const office = useOfficeStore()
+    office.applySnapshot({ deskCount: 1, users: [user(1)], sessions: [session('1:a', 1, '2026-12-10T10:00:00+00:00')], subagents: [] })
+    vi.stubGlobal('fetch', () => reply(500))
+
+    await expect(auth.logout()).rejects.toThrow()
+    expect(auth.me).toBeNull()
+    expect(office.users.size).toBe(0)
+    expect(office.sessions.size).toBe(0)
+  })
+
+  it('guard_non_401_error_goes_to_login_with_error_and_retries_later', async () => {
+    const auth = useAuthStore()
+    vi.stubGlobal('fetch', () => reply(503))
+    expect(await authGuard(route('/'))).toEqual({ path: '/login', query: { error: 'unavailable' } })
+    expect(auth.loaded).toBe(false)
+    expect(await authGuard(route('/login', { public: true }))).toBe(true)
+  })
+
+  it('guard_401_redirects_to_login_with_redirect', async () => {
+    vi.stubGlobal('fetch', () => reply(401))
+    expect(await authGuard(route('/profile'))).toEqual({ path: '/login', query: { redirect: '/profile' } })
+  })
+
+  it('lost_connection_redirects_only_when_logged_out', async () => {
+    const replace = vi.fn()
+    const router = { replace, currentRoute: { value: { fullPath: '/x' } } } as unknown as Router
+    const auth = useAuthStore()
+
+    vi.stubGlobal('fetch', () => reply(200, me))
+    await redirectToLoginIfLoggedOut(auth, router)
+    expect(replace).not.toHaveBeenCalled()
+
+    vi.stubGlobal('fetch', () => reply(503))
+    await redirectToLoginIfLoggedOut(auth, router)
+    expect(replace).not.toHaveBeenCalled()
+
+    vi.stubGlobal('fetch', () => reply(401))
+    await redirectToLoginIfLoggedOut(auth, router)
+    expect(replace).toHaveBeenCalledWith({ path: '/login', query: { redirect: '/x' } })
+  })
+})
+
+describe('safeRedirect', () => {
+  it.each([
+    ['/office?x=1', '/office?x=1'],
+    ['/', '/'],
+    ['//evil.com', '/'],
+    [String.raw`/\evil.com`, '/'],
+    ['https://evil.com', '/'],
+    ['evil', '/'],
+    [undefined, '/'],
+    [['/a'], '/'],
+  ])('%s -> %s', (input, expected) => expect(safeRedirect(input)).toBe(expected))
+})

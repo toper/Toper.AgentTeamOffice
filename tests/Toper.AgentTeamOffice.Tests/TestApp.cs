@@ -9,7 +9,7 @@ namespace Toper.AgentTeamOffice.Tests;
 
 /// <summary>
 /// Test host: temp ATO_DATA_DIR, Development environment by default, overridable
-/// configuration (ATO_* keys), FakeTimeProvider (starts at the real "now", so cookie expiry matches
+/// configuration (ATO_* keys), optional web root (SPA files), FakeTimeProvider (starts at the real "now", so cookie expiry matches
 /// the HttpClient cookie container's real clock) and an https://localhost client.
 /// </summary>
 public sealed class TestApp : WebApplicationFactory<Program>
@@ -17,15 +17,18 @@ public sealed class TestApp : WebApplicationFactory<Program>
     private readonly string _dataDir = Path.Combine(Path.GetTempPath(), "ato-tests-" + Guid.NewGuid().ToString("N"));
     private readonly Dictionary<string, string?> _settings;
     private readonly string _environment;
+    private readonly string? _webRoot;
 
     public FakeTimeProvider Time { get; }
 
     public TestApp(
         IDictionary<string, string?>? settings = null,
         string environment = "Development",
-        FakeTimeProvider? time = null)
+        FakeTimeProvider? time = null,
+        string? webRoot = null)
     {
         _environment = environment;
+        _webRoot = webRoot;
         Time = time ?? new FakeTimeProvider(DateTimeOffset.UtcNow);
         Directory.CreateDirectory(_dataDir);
         _settings = new Dictionary<string, string?> { ["ATO_DATA_DIR"] = _dataDir };
@@ -40,6 +43,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment(_environment);
+        if (_webRoot is not null) builder.UseSetting(WebHostDefaults.WebRootKey, _webRoot);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(_settings));
         builder.ConfigureServices(services =>
         {

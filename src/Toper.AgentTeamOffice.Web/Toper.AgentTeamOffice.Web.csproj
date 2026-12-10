@@ -14,6 +14,13 @@
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
   </ItemGroup>
 
+  <!-- wwwroot is the git-ignored frontend build output. The development static web assets manifest
+       points at it, and the host crashes on startup (DirectoryNotFoundException) when it is missing,
+       so every build makes sure it exists (possibly empty). -->
+  <Target Name="EnsureWebRootExists" BeforeTargets="BeforeBuild">
+    <MakeDir Directories="$(MSBuildProjectDirectory)/wwwroot" />
+  </Target>
+
   <ItemGroup>
     <InternalsVisibleTo Include="Toper.AgentTeamOffice.Tests" />
   </ItemGroup>

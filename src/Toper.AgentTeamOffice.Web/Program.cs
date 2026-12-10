@@ -38,6 +38,16 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 await app.Services.GetRequiredService<UserDirectory>().ReloadAsync();
 
+// The SPA (frontend build output in wwwroot, git-ignored) is optional: without it the API still runs.
+// Checked through the file provider (not Directory.Exists): the host may create an empty web root,
+// and in Development files can come from the static web assets manifest.
+var hasSpa = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
+if (hasSpa)
+{
+    app.UseDefaultFiles();
+    app.UseStaticFiles();
+}
+
 app.UseLoginRateLimitKey();
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -49,6 +59,11 @@ app.MapProfileEndpoints();
 app.MapAdminEndpoints();
 app.MapIngestEndpoints();
 app.MapHub<OfficeHub>("/hubs/office").RequireAuthorization();
+if (hasSpa)
+{
+    // Client-side routes get index.html; unknown /api, /hubs, /hooks paths and missing files stay 404.
+    app.MapFallbackToFile("{*path:nonfile:regex(^(?!(api|hubs|hooks)(/|$)))}", "index.html");
+}
 
 app.Run();
 
