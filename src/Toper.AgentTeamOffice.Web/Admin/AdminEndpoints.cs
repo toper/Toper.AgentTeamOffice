@@ -33,6 +33,8 @@ public static partial class AdminEndpoints
     {
         var group = app.MapGroup("/api/admin").RequireAuthorization(AuthEndpoints.AdminPolicy);
 
+        group.MapGet("/settings", (OfficeOptions options) => Results.Ok(new { options.DeskCount }));
+
         group.MapGet("/users", async (AppDbContext db) =>
         {
             var users = await db.Users.AsNoTracking()

@@ -87,6 +87,18 @@ describe('connectOffice', () => {
     expect(store.connection).toBe('online')
   })
 
+  it('close_after_stop_does_not_report_loss', async () => {
+    hub.start.mockResolvedValue()
+    const onLost = vi.fn()
+    const conn = connectOffice(useOfficeStore(), onLost)
+    await vi.advanceTimersByTimeAsync(0)
+
+    await conn.stop()
+    await hub.onclose!()
+    expect(onLost).not.toHaveBeenCalled()
+    expect(hub.start).toHaveBeenCalledTimes(1)
+  })
+
   it('failing_onLost_does_not_break_retrying', async () => {
     hub.start.mockRejectedValueOnce(new Error('x')).mockResolvedValue()
     const store = useOfficeStore()

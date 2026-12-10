@@ -36,16 +36,6 @@ const task = (s: SessionView) => [s.folder, s.branch].filter(Boolean).join(' · 
 let connection: OfficeConnection | undefined
 onMounted(() => (connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router))))
 onUnmounted(() => void connection?.stop())
-
-async function logout() {
-  void connection?.stop()
-  try {
-    await auth.logout()
-  } catch {
-    // The session is cleared client-side anyway; the server cookie simply expires on its own.
-  }
-  await router.replace('/login')
-}
 </script>
 
 <template>
@@ -56,9 +46,6 @@ async function logout() {
       <span>
         Osoby: {{ office.counts.people }} · sesje: {{ office.counts.sessions }} · subagenci: {{ office.counts.subagents }}
       </span>
-      <span class="spacer" />
-      <span>{{ auth.me?.displayName }}</span>
-      <button type="button" @click="logout">Wyloguj</button>
     </header>
 
     <p v-if="desks.length === 0">Nikt nie ma jeszcze przypisanego biurka.</p>
@@ -98,9 +85,6 @@ header {
 h1 {
   margin: 0;
   font-size: 1.3rem;
-}
-.spacer {
-  flex: 1;
 }
 .status.online {
   color: #1e7b34;

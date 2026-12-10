@@ -187,7 +187,7 @@ public class HookConfigTests
             AllowAutoRedirect = false,
         });
         var anonymousResponse = await anonymous.GetAsync($"/hooks/{file}");
-        Assert.False(anonymousResponse.IsSuccessStatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, anonymousResponse.StatusCode);
 
         var client = await TestUsers.LoggedInClientAsync(app, TestUsers.AdminLogin, TestUsers.AdminPassword);
         var response = await client.GetAsync($"/hooks/{file}");

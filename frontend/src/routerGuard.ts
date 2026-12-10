@@ -1,8 +1,6 @@
 import type { RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
-export const serverUnavailableMessage = 'Serwer niedostępny, spróbuj ponownie.'
-
 export async function authGuard(to: RouteLocationNormalized): Promise<true | RouteLocationRaw> {
   const auth = useAuthStore()
   if (!auth.loaded) {

@@ -63,6 +63,25 @@ public class AdminTests
     }
 
     [Fact]
+    public async Task Settings_expose_desk_count_to_admins_only()
+    {
+        using var app = new TestApp(new Dictionary<string, string?>
+        {
+            ["ATO_ADMIN_LOGIN"] = TestUsers.AdminLogin,
+            ["ATO_ADMIN_PASSWORD"] = TestUsers.AdminPassword,
+            ["ATO_DESK_COUNT"] = "7",
+        });
+        var admin = await TestUsers.LoggedInClientAsync(app, TestUsers.AdminLogin, TestUsers.AdminPassword);
+        await TestUsers.AddUserAsync(app, "ala", Pass);
+        var ala = await TestUsers.LoggedInClientAsync(app, "ala", Pass);
+
+        var settings = await admin.GetFromJsonAsync<JsonElement>("/api/admin/settings");
+        Assert.Equal(7, settings.GetProperty("deskCount").GetInt32());
+        Assert.Equal(HttpStatusCode.Forbidden, (await ala.GetAsync("/api/admin/settings")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateHttpsClient().GetAsync("/api/admin/settings")).StatusCode);
+    }
+
+    [Fact]
     public async Task Create_user_and_assign_desk()
     {
         var (app, admin) = await SetupAsync();
