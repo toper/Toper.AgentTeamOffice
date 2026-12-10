@@ -479,6 +479,77 @@ public class HookPluginModeTests
         Assert.Equal(0, listener.Connections);
     }
 
+    [Theory]
+    [HookScriptData(Sh, UnixOnly = true)]
+    public async Task Json_values_never_reach_command_lines(string script)
+    {
+        // The team code and names must not show up in any process's argv (ps, /proc/*/cmdline): shims for jq /
+        // python3 record their arguments, then run the real tool.
+        var code = NewCode();
+        var (app, address) = StartServer(code);
+        using var _ = app;
+        using var plugin = new Plugin(address, code);
+        var shims = Directory.CreateTempSubdirectory("ato-argv-shims-");
+        try
+        {
+            var argv = Path.Combine(shims.FullName, "argv.txt");
+            var wrapped = 0;
+            foreach (var tool in new[] { "jq", "python3" })
+            {
+                if (FindOnPath(tool) is not { } real) continue;
+                WriteExecutable(Path.Combine(shims.FullName, tool),
+                    $"#!/bin/sh\nprintf '%s\\n' \"$*\" >> '{argv}'\nexec '{real}' \"$@\"\n");
+                wrapped++;
+            }
+            WriteFakeClaude(shims.FullName, script, exitCode: 0);
+            Assert.True(wrapped > 0, "neither jq nor python3 is installed");
+
+            var enroll = await RunAsync(script, SessionStart(), plugin.Env("Zofia Argv"), prependPath: shims.FullName, args: ["enroll"]);
+            var renamed = await RunAsync(script, "", plugin.Env(), prependPath: shims.FullName, args: ["name", "Nowa Argv"]);
+
+            Assert.Equal(Registered + "Zofia Argv", SystemMessage(enroll));
+            Assert.Equal("Zmieniono imię w biurze na Nowa Argv", Lines(renamed)[0]);
+            var recorded = File.ReadAllText(argv);
+            Assert.DoesNotContain(code, recorded);
+            Assert.DoesNotContain("Zofia", recorded);
+            Assert.DoesNotContain("Nowa", recorded);
+        }
+        finally
+        {
+            try { shims.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh, UnixOnly = true)]
+    public async Task Hook_modes_read_all_of_stdin(string script)
+    {
+        // A hook that exits without reading stdin leaves Claude Code writing into a closed pipe.
+        await using var listener = new SilentListener();
+        using var plugin = new Plugin(listener.Url, NewCode());
+        var manual = plugin.Env("Anna");
+        manual["ATO_URL"] = listener.Url;
+
+        async Task AssertDrainedAsync(string what, Dictionary<string, string> env, params string[] args)
+        {
+            var run = await RunAsync(script, LargeSessionStart, env, args: args);
+            Assert.Equal(0, run.ExitCode);
+            Assert.False(run.StdinBroken, $"{what}: stdin was not read to the end");
+        }
+
+        await AssertDrainedAsync("event, manual setup wins", manual);
+        await AssertDrainedAsync("enroll, manual setup wins", manual, "enroll");
+        await AssertDrainedAsync("event without a key", plugin.Env());
+        File.WriteAllText(plugin.KeyFile, "ato_abcdefgh_secret\n");
+        await AssertDrainedAsync("enroll with a key", plugin.Env("Anna"), "enroll");
+        Assert.Equal(0, listener.Connections);
+    }
+
+    /// <summary>A SessionStart event far larger than any pipe buffer.</summary>
+    private static readonly string LargeSessionStart =
+        JsonSerializer.Serialize(new { session_id = "sess-large", hook_event_name = "SessionStart", prompt = new string('x', 1 << 20) });
+
     [Fact]
     public void Ps1_is_pure_ascii()
     {
@@ -494,16 +565,25 @@ public class HookPluginModeTests
         await using var listener = new SilentListener();
         using var plugin = new Plugin(listener.Url, NewCode());
 
-        var enroll = await RunAsync(Sh, SessionStart(), plugin.Env("Anna"), args: ["enroll"]);
+        var enroll = await RunAsync(Sh, LargeSessionStart, plugin.Env("Anna"), args: ["enroll"]);
         File.WriteAllText(plugin.KeyFile, "ato_abcdefgh_secret\n");
-        var evt = await RunAsync(Sh, PreToolUse("sess-sh"), plugin.Env());
+        var evt = await RunAsync(Sh, LargeSessionStart, plugin.Env());
 
         Assert.Equal(0, enroll.ExitCode);
         Assert.Equal("", enroll.Stdout);
+        Assert.False(enroll.StdinBroken, "enroll did not read stdin to the end");
         Assert.Equal(0, evt.ExitCode);
         Assert.Equal("", evt.Stdout);
+        Assert.False(evt.StdinBroken, "the event did not read stdin to the end");
         Assert.Equal(0, listener.Connections);
         Assert.False(File.Exists(plugin.NameFile));
+    }
+
+    private static void WriteExecutable(string path, string content)
+    {
+        File.WriteAllText(path, content);
+        if (!OperatingSystem.IsWindows())
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
     /// <summary>A fake <c>claude</c> that records its arguments and stdin; returns the stdin file path.</summary>

@@ -202,17 +202,29 @@ if isinstance(v, str):
 }
 
 # Prints a compact JSON object of string values. Args: name value [name value ...].
-json_object() {
+# Values reach jq / python3 only through the environment (ATO_JSON_<n>), never as arguments: the command line
+# is visible to other local users (ps, /proc/*/cmdline) and a value may be the team code. Only the field names
+# are arguments. Runs in a subshell, so the variables do not outlive the call.
+json_object() (
+  names=()
+  i=0
+  while [ $# -ge 2 ]; do
+    names+=("$1")
+    export "ATO_JSON_$i=$2"
+    i=$((i + 1))
+    shift 2
+  done
   if [ "$TOOL" = jq ]; then
-    jq -nc '$ARGS.positional as $a | reduce range(0; $a | length; 2) as $i ({}; .[$a[$i]] = $a[$i + 1])' --args "$@"
+    jq -nc '$ARGS.positional as $n | reduce range(0; $n | length) as $i ({}; .[$n[$i]] = env["ATO_JSON_\($i)"])' --args "${names[@]}"
   else
     python3 -c '
-import json, sys
-a = [s.encode("utf-8", "surrogateescape").decode("utf-8", "replace") for s in sys.argv[1:]]
-sys.stdout.buffer.write(json.dumps(dict(zip(a[::2], a[1::2])), ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
-' "$@"
+import json, os, sys
+text = lambda s: s.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+d = {text(n): text(os.environ["ATO_JSON_%d" % i]) for i, n in enumerate(sys.argv[1:])}
+sys.stdout.buffer.write(json.dumps(d, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+' "${names[@]}"
   fi
-}
+)
 
 system_message() {
   local line
@@ -433,22 +445,29 @@ plugin_main() {
   rm -f "$RESP" "$REQ"
 }
 
-main() {
-  # On Windows the plugin runs the ps1 variant; this one stays silent there.
-  [ -n "$CLAUDE_PLUGIN_DATA" ] && [ "$OS" = Windows_NT ] && return 0
-
+detect_tool() {
   if command -v jq >/dev/null 2>&1; then
     TOOL=jq
   elif command -v python3 >/dev/null 2>&1; then
     TOOL=python3
   else
+    return 1
+  fi
+}
+
+main() {
+  if [ -n "$CLAUDE_PLUGIN_DATA" ]; then
+    # On Windows the plugin runs the ps1 variant; this one stays silent there.
+    if [ "$OS" != Windows_NT ] && detect_tool; then
+      plugin_main "$@"
+    fi
+    # Hook modes (event, enroll) read stdin to the end on every path, so Claude Code never writes into a
+    # closed pipe. open / name are slash commands, not hooks: their stdin is left alone.
+    case "$1" in "" | enroll) [ -t 0 ] || cat >/dev/null ;; esac
     return 0
   fi
 
-  if [ -n "$CLAUDE_PLUGIN_DATA" ]; then
-    plugin_main "$@"
-    return 0
-  fi
+  detect_tool || return 0
 
   local payload
   payload=$(event_payload "$ATO_SEND_TITLE") || return 0

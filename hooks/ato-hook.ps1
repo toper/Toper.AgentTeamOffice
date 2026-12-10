@@ -403,15 +403,23 @@ function Rename-Plugin {
 function Invoke-Plugin {
     $mode = ''
     if ($ScriptArgs.Count -gt 0) { $mode = [string]$ScriptArgs[0] }
-    if ($env:ATO_URL -or $env:ATO_KEY) {
-        # The manual setup (settings.json) wins: its own hook entries send the events.
-        if ($mode -eq 'open' -or $mode -eq 'name') { Write-Line (U $Msg.Manual) }
-        return
+    try {
+        if ($env:ATO_URL -or $env:ATO_KEY) {
+            # The manual setup (settings.json) wins: its own hook entries send the events.
+            if ($mode -eq 'open' -or $mode -eq 'name') { Write-Line (U $Msg.Manual) }
+            return
+        }
+        if ($mode -eq '') { Send-PluginEvent }
+        elseif ($mode -eq 'enroll') { Register-Plugin }
+        elseif ($mode -eq 'open') { Open-Office }
+        elseif ($mode -eq 'name') { Rename-Plugin }
+    } finally {
+        # Hook modes (event, enroll) read stdin to the end on every path, so Claude Code never writes into a
+        # closed pipe. open / name are slash commands, not hooks: their stdin is left alone.
+        if ($mode -eq '' -or $mode -eq 'enroll') {
+            try { [Console]::OpenStandardInput().CopyTo([IO.Stream]::Null) } catch { }
+        }
     }
-    if ($mode -eq '') { Send-PluginEvent }
-    elseif ($mode -eq 'enroll') { Register-Plugin }
-    elseif ($mode -eq 'open') { Open-Office }
-    elseif ($mode -eq 'name') { Rename-Plugin }
 }
 
 try {

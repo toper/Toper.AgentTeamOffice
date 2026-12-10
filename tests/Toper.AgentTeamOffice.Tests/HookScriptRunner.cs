@@ -5,7 +5,8 @@ using Xunit.Sdk;
 
 namespace Toper.AgentTeamOffice.Tests;
 
-public sealed record HookRun(int ExitCode, string Stdout, string Stderr, TimeSpan Elapsed);
+// StdinBroken: the script exited before the whole stdin was written (a broken pipe for Claude Code).
+public sealed record HookRun(int ExitCode, string Stdout, string Stderr, TimeSpan Elapsed, bool StdinBroken = false);
 
 /// <summary>Runs <c>hooks/ato-hook.ps1</c> (Windows PowerShell) or <c>hooks/ato-hook.sh</c> (bash) as a separate process.</summary>
 internal static class HookScriptRunner
@@ -90,6 +91,7 @@ internal static class HookScriptRunner
         using var process = Process.Start(psi)!;
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
+        var stdinBroken = false;
         try
         {
             await process.StandardInput.WriteAsync(stdin);
@@ -97,7 +99,8 @@ internal static class HookScriptRunner
         }
         catch (IOException)
         {
-            // Plugin modes other than events do not read stdin and may exit before it is written.
+            // The script exited without reading all of stdin (allowed for open / name; reported, not thrown).
+            stdinBroken = true;
         }
 
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
@@ -111,7 +114,7 @@ internal static class HookScriptRunner
             throw new TimeoutException($"{script} hook did not exit within 30 s");
         }
         sw.Stop();
-        return new HookRun(process.ExitCode, await stdout, await stderr, sw.Elapsed);
+        return new HookRun(process.ExitCode, await stdout, await stderr, sw.Elapsed, stdinBroken);
     }
 
     public static bool HasGit => FindOnPath(OperatingSystem.IsWindows() ? "git.exe" : "git") is not null;
@@ -120,7 +123,7 @@ internal static class HookScriptRunner
 
     private static string? Existing(string path) => File.Exists(path) ? path : null;
 
-    private static string? FindOnPath(string exe) =>
+    public static string? FindOnPath(string exe) =>
         (Environment.GetEnvironmentVariable("PATH") ?? "")
             .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Select(dir => Path.Combine(dir, exe))
