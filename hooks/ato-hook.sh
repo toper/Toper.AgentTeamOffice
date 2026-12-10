@@ -6,7 +6,9 @@
 # last segment of cwd, git branch, session title) to POST $ATO_URL/api/v1/events.
 # Prompts, tool_input, tool_response, paths and commands are never read into the payload.
 #
-# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it.
+# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it;
+# ATO_SEND_TITLE=0 leaves out the session title (it may summarize the first prompt).
+# The key is sent only over https; plain http is allowed only for localhost / 127.0.0.1 / ::1.
 # JSON is parsed and built with jq when available, otherwise python3; with neither, nothing is sent.
 # Always exits 0 and prints nothing (outside dry-run). Request timeout 3 s.
 
@@ -26,10 +28,10 @@ sys.stdout.buffer.write((s(d.get("hook_event_name")) + "\n" + s(d.get("cwd"))).e
   fi
 }
 
-# Builds the payload from the allow-list only. Args: ts folder branch.
+# Builds the payload from the allow-list only. Args: ts folder branch send_title (0 = no title).
 build_payload() {
   if [ "$TOOL" = jq ]; then
-    jq -c --arg ts "$1" --arg folder "$2" --arg branch "$3" --arg client "$CLIENT" '
+    jq -c --arg ts "$1" --arg folder "$2" --arg branch "$3" --arg sendTitle "$4" --arg client "$CLIENT" '
       def text: if type == "string" and length > 0 then . else null end;
       (.hook_event_name | text) as $e
       | {
@@ -42,7 +44,7 @@ build_payload() {
           notificationType: (if $e == "Notification" then (.notification_type | text) else null end),
           folder: ($folder | text),
           branch: ($branch | text),
-          title: (if $e == "UserPromptSubmit" then (.session_title | text) else null end),
+          title: (if $e == "UserPromptSubmit" and $sendTitle != "0" then (.session_title | text) else null end),
           ts: $ts,
           client: $client
         }
@@ -51,7 +53,7 @@ build_payload() {
     python3 -c '
 import json, sys
 d = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-ts, folder, branch, client = sys.argv[1:5]
+ts, folder, branch, send_title, client = sys.argv[1:6]
 def text(v):
     return v if isinstance(v, str) and v else None
 e = text(d.get("hook_event_name"))
@@ -65,13 +67,32 @@ p = {
     "notificationType": text(d.get("notification_type")) if e == "Notification" else None,
     "folder": text(folder),
     "branch": text(branch),
-    "title": text(d.get("session_title")) if e == "UserPromptSubmit" else None,
+    "title": text(d.get("session_title")) if e == "UserPromptSubmit" and send_title != "0" else None,
     "ts": ts,
     "client": client,
 }
 print(json.dumps({k: v for k, v in p.items() if v is not None}, separators=(",", ":")))
-' "$1" "$2" "$3" "$CLIENT"
+' "$1" "$2" "$3" "$4" "$CLIENT"
   fi
+}
+
+# Succeeds when the URL in $1 may carry the key: https, or plain http to localhost / 127.0.0.1 / [::1].
+secure_target() {
+  local scheme rest host
+  case "$1" in *://*) ;; *) return 1 ;; esac
+  scheme=${1%%://*}
+  case "$scheme" in [Hh][Tt][Tt][Pp][Ss]) return 0 ;; esac
+  rest=${1#*://}
+  rest=${rest%%/*}
+  rest=${rest##*@}
+  case "$rest" in
+    \[*) host="${rest%%]*}]" ;;
+    *) host=${rest%%:*} ;;
+  esac
+  case "$host" in
+    localhost | 127.0.0.1 | '[::1]') return 0 ;;
+  esac
+  return 1
 }
 
 # Prints the current branch of the repo in $1. git gets at most 1 s (it can hang on network drives):
@@ -122,7 +143,7 @@ main() {
   fi
 
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  payload=$(printf '%s' "$input" | build_payload "$ts" "$folder" "$branch") || return 0
+  payload=$(printf '%s' "$input" | build_payload "$ts" "$folder" "$branch" "$ATO_SEND_TITLE") || return 0
   [ -n "$payload" ] || return 0
 
   if [ "$ATO_DRY_RUN" = 1 ]; then
@@ -131,6 +152,8 @@ main() {
   fi
 
   [ -n "$ATO_URL" ] && [ -n "$ATO_KEY" ] || return 0
+  # The Bearer key must never travel in cleartext: plain http only to the local machine.
+  secure_target "$ATO_URL" || return 0
   # The key reaches curl as config on stdin, so it does not show up in the process list.
   # -q (must be first) ignores ~/.curlrc and there is no -L, so redirects are never followed and the key
   # is never re-sent to another location.
