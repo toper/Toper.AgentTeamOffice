@@ -1,0 +1,13 @@
+.superpowers/
+secrets/
+.env
+*.env
+bin/
+obj/
+node_modules/
+src/*/wwwroot/
+*.db
+*.db-shm
+*.db-wal
+.vs/
+.idea/

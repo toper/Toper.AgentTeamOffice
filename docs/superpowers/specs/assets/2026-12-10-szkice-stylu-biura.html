@@ -1,0 +1,127 @@
+<h2>Jaki styl biura?</h2>
+<p class="subtitle">Trzy kierunki. W każdym ta sama sytuacja: Marek pisze kod przy komputerze, jego subagent szuka w biblioteczce, Ania myśli oparta o krzesło. Kliknij ten, który najbardziej Ci pasuje, albo napisz, co wziąć z którego.</p>
+
+<div class="cards">
+
+  <div class="card" data-choice="pixel" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <svg viewBox="0 0 320 200" width="100%" style="image-rendering:pixelated;display:block">
+        <defs>
+          <pattern id="fl" width="16" height="16" patternUnits="userSpaceOnUse">
+            <rect width="16" height="16" fill="#b9845a"/><rect width="16" height="8" fill="#c48f63"/><rect x="0" y="7" width="16" height="1" fill="#8e5f3d"/><rect x="8" y="0" width="1" height="8" fill="#8e5f3d"/><rect x="0" y="8" width="1" height="8" fill="#8e5f3d"/>
+          </pattern>
+        </defs>
+        <rect width="320" height="200" fill="url(#fl)"/>
+        <rect width="320" height="28" fill="#5b6e8c"/><rect y="28" width="320" height="4" fill="#3e4c63"/>
+        <!-- bookshelf -->
+        <rect x="230" y="8" width="80" height="56" fill="#6b3f22"/>
+        <rect x="234" y="12" width="72" height="14" fill="#3b2414"/><rect x="234" y="30" width="72" height="14" fill="#3b2414"/><rect x="234" y="48" width="72" height="12" fill="#3b2414"/>
+        <g fill="#c0392b"><rect x="236" y="13" width="5" height="13"/><rect x="262" y="31" width="5" height="13"/><rect x="290" y="49" width="5" height="11"/></g>
+        <g fill="#2e86c1"><rect x="243" y="15" width="5" height="11"/><rect x="270" y="31" width="6" height="13"/><rect x="240" y="49" width="6" height="11"/></g>
+        <g fill="#27ae60"><rect x="250" y="13" width="6" height="13"/><rect x="280" y="33" width="5" height="11"/><rect x="250" y="49" width="5" height="11"/></g>
+        <g fill="#f1c40f"><rect x="258" y="14" width="4" height="12"/><rect x="292" y="31" width="5" height="13"/></g>
+        <!-- desk Marek -->
+        <rect x="30" y="60" width="64" height="30" fill="#7a4a2a"/><rect x="30" y="88" width="64" height="4" fill="#4d2d18"/>
+        <rect x="50" y="56" width="26" height="18" fill="#222"/><rect x="53" y="59" width="20" height="12" fill="#4fc3f7"/>
+        <rect x="56" y="62" width="10" height="2" fill="#fff"/><rect x="56" y="66" width="14" height="2" fill="#fff"/>
+        <!-- Marek -->
+        <rect x="54" y="96" width="18" height="16" fill="#2c7be5"/><rect x="56" y="84" width="14" height="14" fill="#f2c7a5"/><rect x="56" y="84" width="14" height="5" fill="#4a2f1b"/>
+        <rect x="40" y="118" width="46" height="11" fill="#000" opacity=".55"/><text x="63" y="126" font-family="monospace" font-size="8" fill="#fff" text-anchor="middle">Marek</text>
+        <!-- subagent near shelf -->
+        <rect x="262" y="76" width="12" height="12" fill="#f2c7a5"/><rect x="262" y="76" width="12" height="4" fill="#4a2f1b"/><rect x="260" y="88" width="16" height="14" fill="#7fb3ec"/>
+        <rect x="230" y="106" width="76" height="11" fill="#000" opacity=".55"/><text x="268" y="114" font-family="monospace" font-size="7" fill="#fff" text-anchor="middle">Marek · Explore</text>
+        <!-- desk Ania -->
+        <rect x="120" y="130" width="64" height="30" fill="#7a4a2a"/><rect x="120" y="158" width="64" height="4" fill="#4d2d18"/>
+        <rect x="140" y="126" width="26" height="18" fill="#222"/><rect x="143" y="129" width="20" height="12" fill="#263238"/>
+        <!-- Ania leaning back -->
+        <rect x="194" y="150" width="22" height="22" fill="#555"/>
+        <rect x="196" y="148" width="18" height="16" fill="#e67e22"/><rect x="198" y="136" width="14" height="14" fill="#f2c7a5"/><rect x="198" y="136" width="14" height="5" fill="#c0392b"/>
+        <rect x="216" y="128" width="16" height="10" fill="#fff"/><text x="224" y="136" font-family="monospace" font-size="8" fill="#333" text-anchor="middle">...</text>
+        <rect x="182" y="176" width="46" height="11" fill="#000" opacity=".55"/><text x="205" y="184" font-family="monospace" font-size="8" fill="#fff" text-anchor="middle">Ania</text>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>A. Pixel art z góry</h3>
+      <p>Przytulnie i z przymrużeniem oka, jak w grach retro albo Gather Town. Łatwo dodawać meble i postacie z gotowych darmowych paczek grafik. Na dużym ekranie w biurze dobrze widać, kto co robi.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="izo" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <svg viewBox="0 0 320 200" width="100%" style="display:block">
+        <rect width="320" height="200" fill="#e8ecf3"/>
+        <!-- floor -->
+        <polygon points="160,30 300,100 160,170 20,100" fill="#f7f8fb" stroke="#cfd6e2"/>
+        <!-- walls -->
+        <polygon points="20,100 160,30 160,0 20,70" fill="#dfe5ee"/>
+        <polygon points="160,30 300,100 300,70 160,0" fill="#d2d9e5"/>
+        <!-- bookshelf on right wall -->
+        <polygon points="225,52 270,75 270,40 225,17" fill="#8d6e63"/>
+        <g stroke="#5d4037" stroke-width="2"><line x1="225" y1="29" x2="270" y2="52"/><line x1="225" y1="41" x2="270" y2="64"/></g>
+        <g stroke-width="3"><line x1="232" y1="20" x2="232" y2="29" stroke="#e57373"/><line x1="240" y1="24" x2="240" y2="33" stroke="#64b5f6"/><line x1="250" y1="41" x2="250" y2="50" stroke="#81c784"/><line x1="258" y1="45" x2="258" y2="54" stroke="#ffd54f"/></g>
+        <!-- desk Marek -->
+        <polygon points="70,95 100,80 130,95 100,110" fill="#90a4ae"/><polygon points="70,95 100,110 100,116 70,101" fill="#607d8b"/><polygon points="100,110 130,95 130,101 100,116" fill="#546e7a"/>
+        <polygon points="92,72 108,80 108,92 92,84" fill="#263238"/><polygon points="94,75 106,81 106,89 94,83" fill="#4fc3f7"/>
+        <!-- Marek -->
+        <ellipse cx="88" cy="118" rx="9" ry="4" fill="#000" opacity=".12"/>
+        <rect x="82" y="102" width="12" height="15" rx="4" fill="#2c7be5"/><circle cx="88" cy="97" r="6" fill="#f2c7a5"/>
+        <rect x="64" y="124" width="48" height="13" rx="6" fill="#2c7be5"/><text x="88" y="133" font-family="sans-serif" font-size="8" fill="#fff" text-anchor="middle">Marek</text>
+        <!-- subagent at shelf -->
+        <ellipse cx="248" cy="92" rx="7" ry="3" fill="#000" opacity=".12"/>
+        <rect x="243" y="79" width="10" height="12" rx="3" fill="#7fb3ec"/><circle cx="248" cy="75" r="5" fill="#f2c7a5"/>
+        <rect x="216" y="96" width="64" height="12" rx="6" fill="#7fb3ec"/><text x="248" y="105" font-family="sans-serif" font-size="7" fill="#fff" text-anchor="middle">Marek · Explore</text>
+        <!-- desk Ania -->
+        <polygon points="150,125 180,110 210,125 180,140" fill="#90a4ae"/><polygon points="150,125 180,140 180,146 150,131" fill="#607d8b"/><polygon points="180,140 210,125 210,131 180,146" fill="#546e7a"/>
+        <polygon points="172,102 188,110 188,122 172,114" fill="#263238"/>
+        <!-- Ania leaning -->
+        <rect x="190" y="138" width="16" height="10" rx="2" fill="#78909c" transform="rotate(-15 198 143)"/>
+        <rect x="192" y="128" width="12" height="14" rx="4" fill="#e67e22" transform="rotate(-15 198 135)"/><circle cx="196" cy="122" r="6" fill="#f2c7a5"/>
+        <circle cx="212" cy="110" r="3" fill="#fff" stroke="#bbb"/><circle cx="219" cy="102" r="5" fill="#fff" stroke="#bbb"/><text x="219" y="105" font-size="7" text-anchor="middle" fill="#888">?</text>
+        <rect x="172" y="154" width="48" height="13" rx="6" fill="#e67e22"/><text x="196" y="163" font-family="sans-serif" font-size="8" fill="#fff" text-anchor="middle">Ania</text>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>B. Izometryczne nowoczesne biuro</h3>
+      <p>Czysto, „produktowo”, pastelowo, z głębią 2.5D. Wygląda profesjonalnie i można to pokazać szefowi. Rysowanie postaci w wielu pozach jest trudniejsze niż w pixel arcie.</p>
+    </div>
+  </div>
+
+  <div class="card" data-choice="plan" onclick="toggleSelect(this)">
+    <div class="card-image">
+      <svg viewBox="0 0 320 200" width="100%" style="display:block">
+        <rect width="320" height="200" fill="#0f172a"/>
+        <rect x="12" y="12" width="190" height="176" rx="8" fill="none" stroke="#334155" stroke-width="2"/>
+        <text x="22" y="28" font-family="sans-serif" font-size="8" fill="#64748b" letter-spacing="1">OPEN SPACE</text>
+        <rect x="212" y="12" width="96" height="176" rx="8" fill="none" stroke="#334155" stroke-width="2"/>
+        <text x="222" y="28" font-family="sans-serif" font-size="8" fill="#64748b" letter-spacing="1">BIBLIOTEKA</text>
+        <g fill="#1e293b"><rect x="222" y="36" width="76" height="8" rx="2"/><rect x="222" y="50" width="76" height="8" rx="2"/><rect x="222" y="64" width="76" height="8" rx="2"/></g>
+        <!-- desks -->
+        <rect x="30" y="44" width="70" height="34" rx="6" fill="#1e293b"/>
+        <rect x="112" y="44" width="70" height="34" rx="6" fill="#1e293b"/>
+        <rect x="30" y="112" width="70" height="34" rx="6" fill="#1e293b"/>
+        <rect x="112" y="112" width="70" height="34" rx="6" fill="#1e293b"/>
+        <!-- Marek -->
+        <circle cx="65" cy="92" r="11" fill="#2c7be5"/><text x="65" y="96" font-family="sans-serif" font-size="9" font-weight="700" fill="#fff" text-anchor="middle">M</text>
+        <circle cx="74" cy="83" r="5" fill="#22c55e" stroke="#0f172a" stroke-width="2"/>
+        <text x="65" y="60" font-family="sans-serif" font-size="7" fill="#cbd5e1" text-anchor="middle">⌨ Edit · api/</text>
+        <!-- Ania -->
+        <circle cx="147" cy="160" r="11" fill="#e67e22"/><text x="147" y="164" font-family="sans-serif" font-size="9" font-weight="700" fill="#fff" text-anchor="middle">A</text>
+        <circle cx="156" cy="151" r="5" fill="#eab308" stroke="#0f172a" stroke-width="2"/>
+        <text x="147" y="128" font-family="sans-serif" font-size="7" fill="#cbd5e1" text-anchor="middle">💭 myśli</text>
+        <!-- subagent -->
+        <circle cx="250" cy="100" r="8" fill="#7fb3ec"/><text x="250" y="103" font-family="sans-serif" font-size="7" font-weight="700" fill="#0f172a" text-anchor="middle">M</text>
+        <circle cx="257" cy="94" r="4" fill="#3b82f6" stroke="#0f172a" stroke-width="2"/>
+        <text x="260" y="122" font-family="sans-serif" font-size="7" fill="#cbd5e1" text-anchor="middle">Marek · Explore 🔍</text>
+        <line x1="65" y1="103" x2="242" y2="100" stroke="#7fb3ec" stroke-dasharray="3 3" opacity=".5"/>
+        <!-- sidebar strip -->
+        <text x="222" y="150" font-family="sans-serif" font-size="7" fill="#64748b">● 3 aktywnych</text>
+        <text x="222" y="162" font-family="sans-serif" font-size="7" fill="#64748b">● 1 subagent</text>
+      </svg>
+    </div>
+    <div class="card-body">
+      <h3>C. Plan biura (ciemny, minimalistyczny)</h3>
+      <p>Widok z góry jak rzut architektoniczny. Avatary to kółka z inicjałami i kropką statusu, linia łączy rodzica z subagentem. Najczytelniej pokazuje informacje i przypomina dashboard, ale mniej tu „życia” i zabawy.</p>
+    </div>
+  </div>
+
+</div>
