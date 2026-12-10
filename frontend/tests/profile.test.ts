@@ -21,6 +21,7 @@ describe('profile logic', () => {
   it('password_change_400_means_wrong_current_password', () => {
     expect(passwordChangeErrors(400)).toEqual({ current: 'Nieprawidłowe obecne hasło.' })
     expect(passwordChangeErrors(500)).toEqual({ form: 'Nie udało się zmienić hasła (HTTP 500).' })
+    expect(passwordChangeErrors(0)).toEqual({ form: 'Serwer niedostępny, spróbuj ponownie.' })
   })
 
   it('key_name_is_required_and_at_most_100_chars_after_trim', () => {

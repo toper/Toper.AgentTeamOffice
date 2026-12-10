@@ -1,9 +1,6 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
-import { createUser, listAllKeys, listUsers, resetPassword, revokeAnyKey, updateUser } from '../api/admin'
-import { HttpError } from '../api/http'
-import { connectOffice, type OfficeConnection } from '../api/officeHub'
+import { computed, onMounted, ref } from 'vue'
+import { createUser, getSettings, listAllKeys, listUsers, resetPassword, revokeAnyKey, updateUser } from '../api/admin'
 import type { AdminKey, AdminUser } from '../api/types'
 import {
   deskOptions,
@@ -16,35 +13,32 @@ import {
   type UserFormContext,
   type UserFormErrors,
 } from '../admin/adminLogic'
+import { errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
-import { redirectToLoginIfLoggedOut } from '../sessionLost'
 import { useAuthStore } from '../stores/auth'
-import { useOfficeStore } from '../stores/office'
 
 const auth = useAuthStore()
-const office = useOfficeStore()
-const router = useRouter()
+const deskCount = ref(0)
 
 const users = ref<AdminUser[]>([])
 const keys = ref<AdminKey[]>([])
 const loadError = ref('')
+/** Kept separately so the reload after a revoke does not hide its failure. */
+const revokeError = ref('')
 
 async function load() {
   loadError.value = ''
   try {
-    ;[users.value, keys.value] = await Promise.all([listUsers(), listAllKeys()])
-  } catch {
-    loadError.value = 'Nie udało się wczytać danych.'
+    const [u, k, settings] = await Promise.all([listUsers(), listAllKeys(), getSettings()])
+    users.value = u
+    keys.value = k
+    deskCount.value = settings.deskCount
+  } catch (e) {
+    loadError.value = errorMessage(e, 'Nie udało się wczytać danych')
   }
 }
 
-// The desk count comes from the office snapshot (the only place the server exposes it).
-let connection: OfficeConnection | undefined
-onMounted(() => {
-  connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router))
-  void load()
-})
-onUnmounted(() => void connection?.stop())
+onMounted(load)
 
 // ---- add / edit user ----
 const editor = ref<{ mode: 'create' | 'edit'; id: number | null; form: UserForm } | null>(null)
@@ -53,12 +47,12 @@ const saving = ref(false)
 
 const context = computed<UserFormContext>(() => ({
   mode: editor.value?.mode ?? 'create',
-  deskCount: office.deskCount,
+  deskCount: deskCount.value,
   users: users.value,
   editingId: editor.value?.id ?? null,
   selfId: auth.me?.id ?? null,
 }))
-const desks = computed(() => deskOptions(office.deskCount, users.value, editor.value?.id ?? null))
+const desks = computed(() => deskOptions(deskCount.value, users.value, editor.value?.id ?? null))
 const isSelf = computed(() => editor.value?.id != null && editor.value.id === auth.me?.id)
 
 function startCreate() {
@@ -89,7 +83,7 @@ async function save() {
     await load()
     if (savedSelf) await auth.fetchMe().catch(() => {})
   } catch (err) {
-    errors.value = userSaveErrors(err instanceof HttpError ? err.status : 0, f, context.value)
+    errors.value = userSaveErrors(errorStatus(err), f, context.value)
   } finally {
     saving.value = false
   }
@@ -109,17 +103,18 @@ async function submitReset() {
     r.password = ''
     r.done = true
   } catch (err) {
-    r.error = err instanceof HttpError && err.status === 404 ? 'Użytkownik nie istnieje.' : 'Nie udało się zresetować hasła.'
+    r.error = errorStatus(err) === 404 ? 'Użytkownik nie istnieje.' : errorMessage(err, 'Nie udało się zresetować hasła')
   }
 }
 
 // ---- keys ----
 async function revoke(k: AdminKey) {
   if (!confirm(`Unieważnić klucz „${k.name}” użytkownika ${k.userDisplayName}?`)) return
+  revokeError.value = ''
   try {
     await revokeAnyKey(k.id)
-  } catch {
-    loadError.value = 'Nie udało się unieważnić klucza.'
+  } catch (e) {
+    revokeError.value = errorMessage(e, 'Nie udało się unieważnić klucza')
   }
   await load()
 }
@@ -129,6 +124,7 @@ async function revoke(k: AdminKey) {
   <main class="page">
     <h1>Administracja</h1>
     <p v-if="loadError" class="error" role="alert">{{ loadError }}</p>
+    <p v-if="revokeError" class="error" role="alert">{{ revokeError }}</p>
 
     <section>
       <h2>Użytkownicy</h2>
@@ -188,12 +184,12 @@ async function revoke(k: AdminKey) {
         </label>
         <label>
           Biurko
-          <select v-model="editor.form.desk" :disabled="office.deskCount === 0">
+          <select v-model="editor.form.desk" :disabled="deskCount === 0">
             <option v-for="d in desks" :key="d.value ?? 'none'" :value="d.value" :disabled="d.occupiedBy !== null">
               {{ d.label }}
             </option>
           </select>
-          <span v-if="office.deskCount === 0" class="muted">Wczytywanie liczby biurek…</span>
+          <span v-if="deskCount === 0" class="muted">Wczytywanie liczby biurek…</span>
           <span v-else-if="editor.form.desk === null" class="warning">Bez biurka użytkownik nie pojawi się w biurze.</span>
           <span v-if="errors.desk" class="field-error">{{ errors.desk }}</span>
         </label>
@@ -210,7 +206,7 @@ async function revoke(k: AdminKey) {
         </p>
         <p v-if="errors.form" class="error" role="alert">{{ errors.form }}</p>
         <div class="buttons">
-          <button type="submit" :disabled="saving || office.deskCount === 0">Zapisz</button>
+          <button type="submit" :disabled="saving || deskCount === 0">Zapisz</button>
           <button type="button" @click="editor = null">Anuluj</button>
         </div>
       </form>

@@ -2,7 +2,7 @@
 import { ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { HttpError } from '../api/http'
-import { serverUnavailableMessage } from '../routerGuard'
+import { serverUnavailableMessage } from '../errors'
 import { safeRedirect } from '../safeRedirect'
 import { useAuthStore } from '../stores/auth'
 

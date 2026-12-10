@@ -18,6 +18,7 @@ export interface UpdateUserBody {
   isActive: boolean
 }
 
+export const getSettings = () => api<{ deskCount: number }>('/api/admin/settings')
 export const listUsers = () => api<AdminUser[]>('/api/admin/users')
 export const createUser = (body: CreateUserBody) => api<{ id: number }>('/api/admin/users', { method: 'POST', body })
 export const updateUser = (id: number, body: UpdateUserBody) => api(`/api/admin/users/${id}`, { method: 'PUT', body })

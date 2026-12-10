@@ -1,4 +1,5 @@
 import type { HookOs } from '../api/types'
+import { statusMessage } from '../errors'
 
 /** Mirrors ProfileEndpoints.MinPasswordLength. */
 export const minPasswordLength = 10
@@ -22,7 +23,7 @@ export function validatePasswordChange(p: PasswordChange): PasswordChangeErrors 
 
 /** The fields are validated client-side first, so a 400 from the server means the current password was wrong. */
 export function passwordChangeErrors(status: number): PasswordChangeErrors {
-  return status === 400 ? { current: 'Nieprawidłowe obecne hasło.' } : { form: `Nie udało się zmienić hasła (HTTP ${status}).` }
+  return status === 400 ? { current: 'Nieprawidłowe obecne hasło.' } : { form: statusMessage(status, 'Nie udało się zmienić hasła') }
 }
 
 export function validateKeyName(name: string): string | null {

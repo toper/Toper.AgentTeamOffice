@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { onUnmounted, ref, watch } from 'vue'
-import { HttpError } from '../api/http'
 import { createKey, getHookConfig } from '../api/profile'
 import type { HookConfig, HookOs } from '../api/types'
+import { errorStatus, serverUnavailableMessage } from '../errors'
 import { defaultHookOs, hookOsOptions, hookScriptPath, validateKeyName } from '../profile/profileLogic'
 
 // The plaintext key (and the settings JSON that embeds it) lives only in this component's state:
-// never in a store, storage, URL or log. It is wiped when the modal closes or unmounts.
+// never in a store, storage, URL or log. It is wiped when the modal closes or unmounts, and
+// responses arriving after that are dropped.
 const emit = defineEmits<{ close: []; created: [] }>()
 
 const name = ref('')
@@ -17,8 +18,10 @@ const os = ref<HookOs>(defaultHookOs(navigator.platform))
 const config = ref<HookConfig | null>(null)
 const configError = ref('')
 const copied = ref('')
+let alive = true
 
 function wipe() {
+  alive = false
   key.value = ''
   config.value = null
 }
@@ -34,27 +37,36 @@ async function create() {
   if (nameError.value) return
   busy.value = true
   try {
-    key.value = (await createKey(name.value.trim())).key
+    const created = await createKey(name.value.trim())
+    if (!alive) return
+    key.value = created.key
     emit('created')
     await loadConfig()
   } catch (e) {
-    nameError.value = e instanceof HttpError && e.status === 400 ? 'Nieprawidłowa nazwa klucza.' : 'Nie udało się utworzyć klucza.'
+    const status = errorStatus(e)
+    nameError.value = status === 400 ? 'Nieprawidłowa nazwa klucza.' : status === 0 ? serverUnavailableMessage : 'Nie udało się utworzyć klucza.'
   } finally {
     busy.value = false
   }
 }
 
 async function loadConfig() {
-  if (!key.value) return
+  if (!alive || !key.value) return
+  const requestedOs = os.value
   config.value = null
   configError.value = ''
   try {
-    config.value = await getHookConfig(os.value, key.value)
+    const answer = await getHookConfig(requestedOs, key.value)
+    if (alive && os.value === requestedOs) config.value = answer // drop stale answers (closed modal / other OS)
   } catch (e) {
+    if (!alive || os.value !== requestedOs) return
+    const status = errorStatus(e)
     configError.value =
-      e instanceof HttpError && e.status === 400
+      status === 400
         ? 'Serwer nie przyjął klucza (mógł zostać unieważniony).'
-        : 'Nie udało się pobrać konfiguracji. Spróbuj ponownie.'
+        : status === 0
+          ? serverUnavailableMessage
+          : 'Nie udało się pobrać konfiguracji. Spróbuj ponownie.'
   }
 }
 watch(os, loadConfig)
@@ -82,7 +94,7 @@ async function copy(text: string, what: string) {
         </label>
         <div class="actions">
           <button type="submit" :disabled="busy">Utwórz</button>
-          <button type="button" @click="close">Anuluj</button>
+          <button type="button" :disabled="busy" @click="close">Anuluj</button>
         </div>
       </form>
 

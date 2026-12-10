@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { HttpError } from '../api/http'
 import { changePassword, listMyKeys, revokeMyKey } from '../api/profile'
 import type { ApiKeyView } from '../api/types'
 import NewKeyModal from '../components/NewKeyModal.vue'
+import { errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
 import { passwordChangeErrors, validatePasswordChange, type PasswordChangeErrors } from '../profile/profileLogic'
 import { useAuthStore } from '../stores/auth'
@@ -12,23 +12,26 @@ const auth = useAuthStore()
 
 const keys = ref<ApiKeyView[]>([])
 const keysError = ref('')
+/** Kept separately so the list reload after a revoke does not hide its failure. */
+const revokeError = ref('')
 const showNewKey = ref(false)
 
 async function loadKeys() {
   keysError.value = ''
   try {
     keys.value = await listMyKeys()
-  } catch {
-    keysError.value = 'Nie udało się wczytać kluczy.'
+  } catch (e) {
+    keysError.value = errorMessage(e, 'Nie udało się wczytać kluczy')
   }
 }
 
 async function revoke(k: ApiKeyView) {
   if (!confirm(`Unieważnić klucz „${k.name}”? Hooki używające go przestaną działać.`)) return
+  revokeError.value = ''
   try {
     await revokeMyKey(k.id)
-  } catch {
-    keysError.value = 'Nie udało się unieważnić klucza.'
+  } catch (e) {
+    revokeError.value = errorMessage(e, 'Nie udało się unieważnić klucza')
   }
   await loadKeys()
 }
@@ -48,7 +51,7 @@ async function submitPassword() {
     Object.assign(password, { current: '', next: '', repeat: '' })
     passwordDone.value = true
   } catch (e) {
-    passwordErrors.value = passwordChangeErrors(e instanceof HttpError ? e.status : 0)
+    passwordErrors.value = passwordChangeErrors(errorStatus(e))
   } finally {
     passwordBusy.value = false
   }
@@ -69,6 +72,7 @@ onMounted(loadKeys)
       <h2>Klucze API</h2>
       <p class="muted">Klucz pozwala hookom Claude Code na Twoim komputerze wysyłać zdarzenia do biura.</p>
       <p v-if="keysError" class="error" role="alert">{{ keysError }}</p>
+      <p v-if="revokeError" class="error" role="alert">{{ revokeError }}</p>
       <table v-if="keys.length > 0">
         <thead>
           <tr>

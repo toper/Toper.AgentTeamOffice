@@ -89,6 +89,7 @@ describe('admin logic', () => {
     expect(userSaveErrors(400, form, ctx())).toEqual({ form: 'Serwer odrzucił dane. Sprawdź pola.' })
     expect(userSaveErrors(404, form, ctx())).toEqual({ form: 'Użytkownik nie istnieje. Odśwież listę.' })
     expect(userSaveErrors(500, form, ctx())).toEqual({ form: 'Nie udało się zapisać (HTTP 500).' })
+    expect(userSaveErrors(0, form, ctx())).toEqual({ form: 'Serwer niedostępny, spróbuj ponownie.' })
   })
 
   it('reset_password_length', () => {

@@ -60,6 +60,37 @@ describe('auth', () => {
     await redirectToLoginIfLoggedOut(auth, router)
     expect(replace).toHaveBeenCalledWith({ path: '/login', query: { redirect: '/x' } })
   })
+
+  it('lost_connection_is_ignored_after_a_deliberate_logout', async () => {
+    const replace = vi.fn()
+    const router = { replace, currentRoute: { value: { fullPath: '/x' } } } as unknown as Router
+    const auth = useAuthStore()
+    auth.me = me as never
+
+    // Loss reported while the session check is in flight and the user logs out meanwhile.
+    let answer!: (r: Response) => void
+    vi.stubGlobal('fetch', () => new Promise<Response>(resolve => (answer = resolve)))
+    const checking = redirectToLoginIfLoggedOut(auth, router)
+    vi.stubGlobal('fetch', () => reply(204))
+    await auth.logout()
+    answer(new Response(null, { status: 401 }))
+    await checking
+    expect(replace).not.toHaveBeenCalled()
+
+    // Loss reported after the logout.
+    const fetch = vi.fn(() => reply(401))
+    vi.stubGlobal('fetch', fetch)
+    await redirectToLoginIfLoggedOut(auth, router)
+    expect(replace).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+
+    // A new login re-enables the check.
+    vi.stubGlobal('fetch', (url: string) => (url.endsWith('/me') ? reply(200, me) : reply(204)))
+    await auth.login('a', 'b')
+    vi.stubGlobal('fetch', () => reply(401))
+    await redirectToLoginIfLoggedOut(auth, router)
+    expect(replace).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('safeRedirect', () => {

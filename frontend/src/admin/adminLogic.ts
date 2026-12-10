@@ -1,4 +1,5 @@
 import type { AdminUser } from '../api/types'
+import { statusMessage } from '../errors'
 
 // Mirrors the validation of Admin/AdminEndpoints.cs (the server still enforces it).
 const minPasswordLength = 10
@@ -103,7 +104,7 @@ export function userSaveErrors(status: number, form: UserForm, ctx: UserFormCont
   }
   if (status === 400) return { form: 'Serwer odrzucił dane. Sprawdź pola.' }
   if (status === 404) return { form: 'Użytkownik nie istnieje. Odśwież listę.' }
-  return { form: `Nie udało się zapisać (HTTP ${status}).` }
+  return { form: statusMessage(status, 'Nie udało się zapisać') }
 }
 
 export function validateResetPassword(password: string): string | null {
