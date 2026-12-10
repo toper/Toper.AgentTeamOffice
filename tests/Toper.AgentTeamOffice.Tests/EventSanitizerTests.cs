@@ -65,4 +65,12 @@ public class EventSanitizerTests
     [Fact]
     public void Missing_session_id_returns_null() =>
         Assert.Null(EventSanitizer.Sanitize(Dto(session: null)));
+
+    [Theory]
+    [InlineData("s:1", null)]
+    [InlineData("s1", "a:1")]
+    public void Rejects_colon_in_session_or_agent_id(string session, string? agentId)
+    {
+        Assert.Null(EventSanitizer.Sanitize(Dto(session: session) with { AgentId = agentId }));
+    }
 }

@@ -8,17 +8,22 @@ public static class EventSanitizer
     private const int MaxText = 120;
     private const int MaxId = 100;
 
-    /// <summary>Returns null when Event or SessionId is missing (after cleaning).</summary>
+    /// <summary>
+    /// Returns null when Event or SessionId is missing (after cleaning), or when SessionId/AgentId
+    /// contains ':' (the separator of OfficeState's composite keys).
+    /// </summary>
     public static HookEvent? Sanitize(HookEventDto dto)
     {
         var ev = Clean(dto.Event, MaxText);
         var sessionId = Clean(dto.SessionId, MaxId);
+        var agentId = Clean(dto.AgentId, MaxId);
         if (ev is null || sessionId is null) return null;
+        if (sessionId.Contains(':') || agentId?.Contains(':') == true) return null;
 
         return new HookEvent(
             ev,
             sessionId,
-            Clean(dto.AgentId, MaxId),
+            agentId,
             Clean(dto.AgentType, MaxText),
             Clean(dto.Tool, MaxText),
             Clean(dto.NotificationType, MaxText),
