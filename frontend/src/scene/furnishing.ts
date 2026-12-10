@@ -1,0 +1,209 @@
+import {
+  BoxGeometry,
+  CanvasTexture,
+  DoubleSide,
+  Group,
+  Mesh,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  RepeatWrapping,
+  SRGBColorSpace,
+  type Material,
+  type Object3D,
+} from 'three'
+import type { OfficeAssets, Recolor } from './assets'
+import type { DeskSlot, OfficeLayout, Point } from './layout'
+
+/** Colours of the real office: grey striped carpet, white desks, black chairs, light-grey walls. */
+export const PALETTE = {
+  background: '#e9ebee',
+  carpet: '#8a8d91',
+  carpetStripe: '#83868a',
+  wall: '#e2e4e7',
+  frame: '#d3d6da',
+  glass: '#9fb1c1',
+  blinds: 'rgba(238, 240, 243, 0.92)',
+}
+
+const DESK: Recolor = { wood: '#f6f6f4', metal: '#b8bdc3' }
+const MONITOR: Recolor = { metalDark: '#1f2124' }
+const KEYBOARD: Recolor = { metalDark: '#2a2c2f', metalMedium: '#3a3d40' }
+const OFFICE_CHAIR: Recolor = { carpet: '#26282b', metalMedium: '#3b3e42' }
+const CABINET: Recolor = { wood: '#f4f4f2', metal: '#c3c8cd' }
+const KITCHEN_TABLE: Recolor = { wood: '#f7f7f5' }
+const KITCHEN_CHAIR: Recolor = { carpetBlue: '#5aa865', metal: '#3f7f4b' }
+const DOOR: Recolor = { wood: '#e6e8eb' }
+const COUNTER: Recolor = { wood: '#f4f4f2', woodDark: '#d9dcdf' }
+
+export const WALL_HEIGHT = 2.6
+const WALL_THICKNESS = 0.15
+const CABINET_HEIGHT_SCALE = 1.15
+
+/** Collects geometries, materials and textures created here so the scene can dispose them. */
+export type Track = <T extends { dispose(): void }>(resource: T) => T
+
+const at = <T extends Object3D>(object: T, [x, z]: Point, y = 0): T => {
+  object.position.set(x, y, z)
+  return object
+}
+
+function box(track: Track, width: number, height: number, depth: number, material: Material): Mesh {
+  const mesh = new Mesh(track(new BoxGeometry(width, height, depth)), material)
+  mesh.receiveShadow = true
+  return mesh
+}
+
+const matte = (track: Track, color: string) => track(new MeshStandardMaterial({ color, roughness: 0.95 }))
+
+/** Small repeating canvas texture (stripes for the carpet and the blinds). */
+function stripes(track: Track, width: number, height: number, draw: (g: CanvasRenderingContext2D) => void) {
+  const canvas = document.createElement('canvas')
+  canvas.width = width
+  canvas.height = height
+  draw(canvas.getContext('2d')!)
+  const texture = track(new CanvasTexture(canvas))
+  texture.wrapS = texture.wrapT = RepeatWrapping
+  texture.colorSpace = SRGBColorSpace
+  return texture
+}
+
+/** Striped grey carpet, a light-grey back wall and a glazed exterior wall with blinds on the left. */
+export function buildRoom(track: Track, { room }: OfficeLayout): Group {
+  const { width, depth } = room
+  const group = new Group()
+
+  const carpet = stripes(track, 16, 4, g => {
+    g.fillStyle = PALETTE.carpet
+    g.fillRect(0, 0, 16, 4)
+    g.fillStyle = PALETTE.carpetStripe
+    g.fillRect(0, 0, 3, 4)
+  })
+  carpet.repeat.set(width * 2, 1)
+  const floor = box(track, width, 0.1, depth, track(new MeshStandardMaterial({ map: carpet, roughness: 1 })))
+  floor.position.y = -0.05
+
+  const back = box(track, width + WALL_THICKNESS, WALL_HEIGHT, WALL_THICKNESS, matte(track, PALETTE.wall))
+  back.position.set(-WALL_THICKNESS / 2, WALL_HEIGHT / 2, -depth / 2 - WALL_THICKNESS / 2)
+  group.add(floor, back, buildGlazedWall(track, width, depth))
+  return group
+}
+
+function buildGlazedWall(track: Track, width: number, depth: number): Group {
+  const group = new Group()
+  group.position.x = -width / 2 - WALL_THICKNESS / 2
+  const frame = matte(track, PALETTE.frame)
+  const sillHeight = 0.35
+  const headerHeight = 0.15
+  const glassHeight = WALL_HEIGHT - sillHeight - headerHeight
+
+  const sill = box(track, WALL_THICKNESS, sillHeight, depth, frame)
+  sill.position.y = sillHeight / 2
+  const header = box(track, WALL_THICKNESS, headerHeight, depth, frame)
+  header.position.y = WALL_HEIGHT - headerHeight / 2
+  const glass = new Mesh(
+    track(new BoxGeometry(0.03, glassHeight, depth)),
+    track(new MeshStandardMaterial({ color: PALETTE.glass, transparent: true, opacity: 0.55, roughness: 0.2 })),
+  )
+  glass.position.y = sillHeight + glassHeight / 2
+  group.add(sill, header, glass)
+
+  const panes = Math.max(1, Math.round(depth / 1.9))
+  for (let i = 0; i <= panes; i++) {
+    const mullion = box(track, WALL_THICKNESS + 0.02, WALL_HEIGHT, 0.07, frame)
+    mullion.position.set(0, WALL_HEIGHT / 2, -depth / 2 + (i * depth) / panes)
+    group.add(mullion)
+  }
+
+  // Horizontal blinds, lowered over the upper part of the glass, on the room side.
+  const blindsHeight = glassHeight * 0.6
+  const slats = stripes(track, 2, 8, g => {
+    g.fillStyle = PALETTE.blinds
+    g.fillRect(0, 0, 2, 6)
+  })
+  slats.repeat.set(1, blindsHeight / 0.07)
+  const blinds = new Mesh(
+    track(new PlaneGeometry(depth, blindsHeight)),
+    track(new MeshStandardMaterial({ map: slats, transparent: true, side: DoubleSide, roughness: 0.9 })),
+  )
+  blinds.rotation.y = Math.PI / 2
+  blinds.position.set(WALL_THICKNESS / 2 + 0.03, WALL_HEIGHT - headerHeight - blindsHeight / 2, 0)
+  group.add(blinds)
+  return group
+}
+
+/** Height of the desk top (name plates sit on it). */
+export const deskTop = (assets: OfficeAssets) => assets.furniture.desk.size.y
+
+/** White desk with two monitors, keyboard, mouse and a black office chair. */
+export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
+  const { furniture } = assets
+  const group = at(new Group(), slot.position)
+  // Desk frame: the seated person looks along -z (towards the monitors).
+  group.rotation.y = slot.facing - Math.PI
+  const top = deskTop(assets)
+  const deskDepth = furniture.desk.size.z
+
+  group.add(assets.instance('desk', DESK))
+  for (const side of [-1, 1]) {
+    const monitor = assets.instance('monitor', MONITOR)
+    monitor.scale.setScalar(0.85)
+    monitor.position.set(side * 0.34, top, -deskDepth / 2 + 0.2)
+    monitor.rotation.y = -side * 0.22 // both turned slightly towards the seat
+    group.add(monitor)
+  }
+  group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.15], top))
+  group.add(at(assets.instance('mouse', KEYBOARD), [0.42, deskDepth * 0.15], top))
+  const chair = at(assets.instance('chair', OFFICE_CHAIR), [slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1]])
+  chair.rotation.y = Math.PI
+  group.add(chair)
+  return group
+}
+
+/** The "library": rows of tall white cabinets along the back wall with plants on top. */
+export function buildLibrary(assets: OfficeAssets, layout: OfficeLayout): Group {
+  const group = new Group()
+  const cabinet = assets.furniture.cabinet.size
+  const cabinetTop = cabinet.y * CABINET_HEIGHT_SCALE
+  for (const shelf of layout.shelves) {
+    const row = at(new Group(), shelf.position)
+    row.rotation.y = shelf.facing
+    const count = Math.max(1, Math.floor(shelf.width / cabinet.x))
+    for (let i = 0; i < count; i++) {
+      const x = (i - (count - 1) / 2) * cabinet.x
+      const unit = at(assets.instance('cabinet', CABINET), [x, 0])
+      unit.scale.y = CABINET_HEIGHT_SCALE
+      const plant = at(assets.instance(i % 2 ? 'plant' : 'plantSmall'), [x, 0], cabinetTop)
+      if (i % 2) plant.scale.setScalar(0.5)
+      row.add(unit, plant)
+    }
+    group.add(row)
+  }
+  return group
+}
+
+/** Coffee corner: round white table with green chairs, coffee machine on a small cabinet. */
+export function buildKitchen(assets: OfficeAssets, { kitchen }: OfficeLayout): Group {
+  const group = new Group()
+  group.add(at(assets.instance('table', KITCHEN_TABLE), kitchen.table))
+  for (const spot of kitchen.chairs) {
+    const chair = at(assets.instance('kitchenChair', KITCHEN_CHAIR), spot)
+    chair.rotation.y = Math.atan2(kitchen.table[0] - spot[0], kitchen.table[1] - spot[1])
+    group.add(chair)
+  }
+  const counter = at(assets.instance('counter', COUNTER), kitchen.counter)
+  counter.rotation.y = -Math.PI / 2 // front towards the room
+  const machine = at(assets.instance('coffeeMachine'), kitchen.counter, assets.furniture.counter.size.y)
+  machine.rotation.y = -Math.PI / 2
+  group.add(counter, machine)
+  return group
+}
+
+/** Door and a few plants in free corners. */
+export function buildDecor(assets: OfficeAssets, layout: OfficeLayout): Group {
+  const { width, depth } = layout.room
+  const group = new Group()
+  group.add(at(assets.instance('door', DOOR), layout.door))
+  group.add(at(assets.instance('plant'), [-width / 2 + 0.5, -depth / 2 + 0.5]))
+  group.add(at(assets.instance('plant'), [width / 2 - 0.5, -depth / 2 + 0.5]))
+  return group
+}

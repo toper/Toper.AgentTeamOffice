@@ -1,4 +1,4 @@
-import { Box3, Group, Mesh, Vector3, type AnimationClip, type Object3D } from 'three'
+import { Box3, Group, Mesh, MeshStandardMaterial, Vector3, type AnimationClip, type Material, type Object3D } from 'three'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 
@@ -12,11 +12,15 @@ const FURNITURE = {
   chair: 'chairDesk',
   monitor: 'computerScreen',
   keyboard: 'computerKeyboard',
-  bookcase: 'bookcaseOpen',
-  books: 'books',
+  mouse: 'computerMouse',
+  cabinet: 'bookcaseClosedDoors',
   door: 'doorway',
   plant: 'pottedPlant',
-  rug: 'rugRectangle',
+  plantSmall: 'plantSmall2',
+  table: 'tableRound',
+  kitchenChair: 'chairModernCushion',
+  counter: 'kitchenCabinet',
+  coffeeMachine: 'kitchenCoffeeMachine',
 } as const
 
 export type FurnitureName = keyof typeof FURNITURE
@@ -34,6 +38,9 @@ export const CHARACTERS = [
 
 export type CharacterName = (typeof CHARACTERS)[number]
 
+/** New base colours by Kenney material name, e.g. `{ wood: '#ffffff' }`. */
+export type Recolor = Readonly<Record<string, string>>
+
 /** A model normalised to scene scale, centred on x/z and standing on y = 0. */
 export interface ModelTemplate {
   root: Object3D
@@ -46,8 +53,11 @@ export interface CharacterTemplate extends ModelTemplate {
 
 export interface OfficeAssets {
   furniture: Record<FurnitureName, ModelTemplate>
-  /** Fresh copy of a furniture model (geometry and materials are shared). */
-  instance(name: FurnitureName): Object3D
+  /**
+   * Fresh copy of a furniture model. Geometry and materials are shared; recoloured materials are
+   * clones (cached per colour), so the cached templates are never modified.
+   */
+  instance(name: FurnitureName, recolor?: Recolor): Object3D
   /** Loaded on first use, then cached. */
   character(name: CharacterName): Promise<CharacterTemplate>
   /** Fresh, independently animatable copy of a character. */
@@ -89,6 +99,32 @@ function normalise(gltf: GLTF): ModelTemplate {
 
 const character = (name: CharacterName) => loadModel(`${MODELS_URL}/characters/character-${name}.glb`)
 
+const tintedCache = new Map<Material, Map<string, Material>>()
+
+function tinted(material: Material, recolor: Recolor): Material {
+  const color = recolor[material.name]
+  if (!color || !(material instanceof MeshStandardMaterial)) return material
+  let byColor = tintedCache.get(material)
+  if (!byColor) tintedCache.set(material, (byColor = new Map()))
+  let copy = byColor.get(color)
+  if (!copy) {
+    const clone = material.clone()
+    clone.color.set(color)
+    byColor.set(color, (copy = clone))
+  }
+  return copy
+}
+
+function instance(template: ModelTemplate, recolor?: Recolor): Object3D {
+  const copy = template.root.clone()
+  if (recolor)
+    copy.traverse(o => {
+      if (o instanceof Mesh)
+        o.material = Array.isArray(o.material) ? o.material.map(m => tinted(m, recolor)) : tinted(o.material, recolor)
+    })
+  return copy
+}
+
 let assetsPromise: Promise<OfficeAssets> | undefined
 
 /** Loads the office models once (cached); characters other than the first load on demand. */
@@ -103,7 +139,7 @@ export function loadAssets(): Promise<OfficeAssets> {
       names.forEach((n, i) => (furniture[n] = loaded[i]))
       return {
         furniture,
-        instance: name => furniture[name].root.clone(),
+        instance: (name, recolor) => instance(furniture[name], recolor),
         character,
         instanceCharacter: template => cloneSkinned(template.root),
       }

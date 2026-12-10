@@ -38,6 +38,36 @@ describe('computeLayout', () => {
     expect(area(20)).toBeGreaterThan(area(12))
   })
 
+  it('kitchen_does_not_overlap_desks_shelves_or_door', () => {
+    type Rect = { min: Point; max: Point }
+    const rect = ([x, z]: Point, left: number, right: number, back: number, front: number): Rect => ({
+      min: [x - left, z - back],
+      max: [x + right, z + front],
+    })
+    const overlap = (a: Rect, b: Rect) =>
+      a.min[0] < b.max[0] && b.min[0] < a.max[0] && a.min[1] < b.max[1] && b.min[1] < a.max[1]
+
+    for (let n = 0; n <= 20; n++) {
+      const { room, desks, shelves, door, kitchen } = computeLayout(n)
+      const occupied: Rect[] = [
+        // desk, chair, helper stools and subagent spots
+        ...desks.map(d => rect(d.position, 1.7, 1.7, 0.7, 2)),
+        ...shelves.map(s => rect(s.position, s.width / 2, s.width / 2, 0.4, 1.3)),
+        // the way in through the door
+        rect(door, 1, 1, 1.5, 0),
+      ]
+
+      for (const r of occupied) expect(overlap(kitchen, r)).toBe(false)
+      expect(kitchen.min[0]).toBeGreaterThanOrEqual(-room.width / 2)
+      expect(kitchen.max[0]).toBeLessThanOrEqual(room.width / 2)
+      expect(kitchen.min[1]).toBeGreaterThanOrEqual(-room.depth / 2)
+      expect(kitchen.max[1]).toBeLessThanOrEqual(room.depth / 2)
+      const inKitchen = ([x, z]: Point) =>
+        x >= kitchen.min[0] && x <= kitchen.max[0] && z >= kitchen.min[1] && z <= kitchen.max[1]
+      for (const p of [kitchen.table, kitchen.counter, ...kitchen.chairs]) expect(inKitchen(p)).toBe(true)
+    }
+  })
+
   it('everything_fits_in_the_room', () => {
     const { room, desks, shelves, door } = computeLayout(20)
     const inside = ([x, z]: Point) => Math.abs(x) <= room.width / 2 && Math.abs(z) <= room.depth / 2

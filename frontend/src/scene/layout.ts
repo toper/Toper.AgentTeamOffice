@@ -18,9 +18,20 @@ export interface DeskSlot {
 
 export interface ShelfSlot {
   position: Point
-  /** Yaw (rad) of the bookcase front. */
+  /** Yaw (rad) of the cabinet fronts. */
   facing: number
+  /** Length of the cabinet row along the wall. */
+  width: number
   standSpots: Point[]
+}
+
+/** Coffee corner: a round table with chairs and a counter with the coffee machine. */
+export interface KitchenArea {
+  min: Point
+  max: Point
+  table: Point
+  chairs: Point[]
+  counter: Point
 }
 
 export interface OfficeLayout {
@@ -28,6 +39,7 @@ export interface OfficeLayout {
   desks: DeskSlot[]
   shelves: ShelfSlot[]
   door: Point
+  kitchen: KitchenArea
 }
 
 export const DESKS_PER_ROW = 4
@@ -35,7 +47,10 @@ const CELL_WIDTH = 3.4
 const CELL_DEPTH = 3.8
 const SIDE_MARGIN = 1
 const LIBRARY_DEPTH = 2.4
-const FRONT_MARGIN = 1.4
+/** Strip along the front edge: the way in from the door and the coffee corner. */
+const FRONT_DEPTH = 3
+const SHELF_WIDTH = 4.4
+const KITCHEN_WIDTH = 3.4
 /** Everyone at a desk looks towards the back wall (where the library is). */
 const DESK_FACING = Math.PI
 
@@ -58,6 +73,7 @@ const SHELF_STAND: Point[] = [
 ]
 
 const round = (v: number) => Math.round(v * 1000) / 1000
+const offset = ([x, z]: Point, dx: number, dz: number): Point => [round(x + dx), round(z + dz)]
 
 /** Offset `local` (desk frame, see above) from `origin` for someone with the given yaw. */
 function place(origin: Point, local: Point, facing: number): Point {
@@ -68,15 +84,15 @@ function place(origin: Point, local: Point, facing: number): Point {
 }
 
 /**
- * Pure office plan: rows of up to four desks, a library along the back wall (-z) and the door on
- * the opposite (front, +z) edge. The room widens up to four desks, then grows in depth row by row.
+ * Pure office plan: rows of up to four desks, a library (row of cabinets) along the back wall (-z),
+ * the door on the opposite (front, +z) edge and a coffee corner in the front-right corner. The room widens up to four desks, then grows in depth row by row.
  */
 export function computeLayout(deskCount: number): OfficeLayout {
   const count = Math.max(0, Math.floor(deskCount))
   const cols = Math.min(DESKS_PER_ROW, Math.max(2, count))
   const rows = Math.max(1, Math.ceil(count / DESKS_PER_ROW))
   const width = cols * CELL_WIDTH + 2 * SIDE_MARGIN
-  const depth = LIBRARY_DEPTH + rows * CELL_DEPTH + FRONT_MARGIN
+  const depth = LIBRARY_DEPTH + rows * CELL_DEPTH + FRONT_DEPTH
   const back = -depth / 2
 
   const desks: DeskSlot[] = []
@@ -98,21 +114,35 @@ export function computeLayout(deskCount: number): OfficeLayout {
     })
   }
 
-  // Bookcases face the room (+z); the stand spots are in front of them.
+  // Cabinets face the room (+z); the stand spots are in front of them.
   const shelfCount = cols >= 3 ? 2 : 1
   const shelves: ShelfSlot[] = Array.from({ length: shelfCount }, (_, i) => {
     const position: Point = [round(shelfCount === 1 ? 0 : (i === 0 ? -1 : 1) * (width / 4)), round(back + 0.35)]
     return {
       position,
       facing: 0,
+      width: SHELF_WIDTH,
       standSpots: SHELF_STAND.map(([x, z]) => [round(position[0] + x), round(position[1] + z)] as Point),
     }
   })
+
+  // Coffee corner in the front-right corner, across the room from the door (front-left).
+  const front = depth / 2
+  const right = width / 2
+  const table: Point = [round(right - 1.9), round(front - 1.5)]
+  const kitchen: KitchenArea = {
+    min: [round(right - KITCHEN_WIDTH), round(front - FRONT_DEPTH)],
+    max: [round(right), round(front)],
+    table,
+    chairs: [offset(table, -0.85, 0), offset(table, 0.85, 0), offset(table, 0, -0.85), offset(table, 0, 0.85)],
+    counter: [round(right - 0.4), round(front - 2.5)],
+  }
 
   return {
     room: { width: round(width), depth: round(depth) },
     desks,
     shelves,
-    door: [round(-width / 2 + 1.2), round(depth / 2)],
+    door: [round(-width / 2 + 1.2), round(front)],
+    kitchen,
   }
 }

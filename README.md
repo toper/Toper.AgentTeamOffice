@@ -4,9 +4,9 @@
 
 **Wspólne, izometryczne biuro, w którym widać na żywo, nad czym pracuje cały zespół i co robią jego agenci Claude Code.**
 
-<img src="docs/assets/office-sketch.svg" alt="Szkic biura: Marek pisze kod, jego subagent Explore szuka w biblioteczce, Ania myśli oparta o krzesło" width="640">
+<img src="docs/assets/office-scene.png" alt="Izometryczny widok biura: szare paski wykładziny, dwanaście białych biurek z dwoma monitorami i czarnymi krzesłami, dziesięć z wizytówkami z imionami, przeszklona ściana z żaluzjami, rząd białych szaf z roślinami i kącik kawowy z okrągłym stołem" width="800">
 
-<sub><i>Szkic koncepcyjny docelowego wyglądu</i></sub>
+<sub><i>Widok biura (zrzut z aplikacji)</i></sub>
 
 <br>
 
