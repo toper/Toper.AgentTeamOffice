@@ -187,7 +187,7 @@ Vue 3 + Vite, zbudowany do `wwwroot` i serwowany przez tę samą aplikację.
 - **Wizytówka na biurku:** zawsze imię. Gdy nikt nie pracuje, biurko jest puste, a postać nieobecna.
 - **Postać użytkownika** reprezentuje jego **najświeższą aktywną sesję**. Nad biurkiem tabliczka zadania: `folder · branch` w pierwszej linii i `tytuł` w drugiej (skrócony, pełny w tooltipie). Gdy tytułu nie ma, tabliczka ma jedną linię `folder · branch`. To pełnoprawny stan, nie błąd.
 - **Kolejne równoległe sesje** tej samej osoby to postacie-pomocnicy przy stołkach obok jej biurka, każda z własną tabliczką zadania.
-- **Subagenci:** mniejsze postacie w kolorze użytkownika (jaśniejszy odcień), z etykietą „Imię · typ”. Do 4 miejsc wokół biurka „szefa”, przy większej liczbie odznaka `+N`. Gdy subagent korzysta z narzędzia biblioteczki, idzie do regału, a potem wraca.
+- **Subagenci:** mniejsze postacie w kolorze użytkownika (jaśniejszy odcień), z etykietą „Imię · typ”. Do 5 miejsc na łuku za krzesłem „szefa”, przy większej liczbie odznaka `+N`. Gdy subagent korzysta z narzędzia biblioteczki, idzie do regału, a potem wraca.
 
 ### 8.3 Stany → animacje
 
@@ -240,7 +240,7 @@ Na wąskim pasku u góry: liczba aktywnych osób, sesji i subagentów oraz statu
 - Klasyfikacja narzędzi (biblioteczka/komputer) i to, że narzędzia MCP liczą się jako „komputer”.
 - Dodatkowy stan `czeka_na_zgodę` (podniesiona ręka).
 - Progi wygasania: 10 min aktywny → bezczynny, 30 min bezczynny → wychodzi.
-- Najświeższa sesja = główna postać, pozostałe sesje = pomocnicy; maksymalnie 4 subagentów widocznych przy biurku, reszta jako `+N`.
+- Najświeższa sesja = główna postać, pozostałe sesje = pomocnicy; maksymalnie 5 subagentów widocznych przy biurku, reszta jako `+N`.
 - 12 stanowisk w jednej sali.
 - Stan na żywo tylko w pamięci, bez historii w bazie.
 - TLS na istniejącym nginx przed Portainerem; w repo gotowy fragment konfiguracji nginx z obsługą WebSocket.

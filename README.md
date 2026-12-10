@@ -4,13 +4,13 @@
 
 **Wspólne, izometryczne biuro, w którym widać na żywo, nad czym pracuje cały zespół i co robią jego agenci Claude Code.**
 
-<img src="docs/assets/office-sketch.svg" alt="Szkic biura: Marek pisze kod, jego subagent Explore szuka w biblioteczce, Ania myśli oparta o krzesło" width="640">
+<img src="docs/assets/office-scene.png" alt="Izometryczny widok biura: szare paski wykładziny, dwanaście białych biurek z dwoma monitorami i czarnymi krzesłami, dziesięć z wizytówkami z imionami, przeszklona ściana z żaluzjami, rząd białych szaf z roślinami i kącik kawowy z okrągłym stołem" width="800">
 
-<sub><i>Szkic koncepcyjny docelowego wyglądu</i></sub>
+<sub><i>Widok biura (zrzut z aplikacji)</i></sub>
 
 <br>
 
-![Status](https://img.shields.io/badge/status-w_budowie_(10%2F13)-f59e0b?style=flat-square)
+![Status](https://img.shields.io/badge/status-w_budowie_(11%2F13)-f59e0b?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?style=flat-square&logo=vuedotjs&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-izometria-000000?style=flat-square&logo=threedotjs&logoColor=white)
@@ -50,7 +50,7 @@ Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. 
 | 😌 | **siedzi spokojnie, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
 | 🚪 | **wchodzi / wychodzi drzwiami** | sesja się zaczyna / kończy (albo wygasa po dłuższej ciszy) |
 
-Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 4 subagentów, resztę jako odznakę `+N`.
+Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`.
 
 ## ⚙️ Jak to działa
 
@@ -143,7 +143,7 @@ flowchart LR
 
 ## 🗺️ Plan prac
 
-Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo, na razie w formie listy). Następne: **scena 3D**, potem **postacie** i **wdrożenie**.
+Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo) oraz **scena 3D biura**. Następne: **postacie** i **wdrożenie**.
 
 Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 
@@ -160,8 +160,8 @@ Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 | 8 | Skrypty hooka z allowlistą (PowerShell, bash) i generator konfiguracji | ✅ | [#9](https://github.com/toper/Toper.AgentTeamOffice/pull/9) |
 | 9 | Frontend: szkielet Vue 3, logowanie, magazyn biura na żywo | ✅ | [#10](https://github.com/toper/Toper.AgentTeamOffice/pull/10) |
 | 10 | Widoki „Mój profil” i „Admin” | ✅ | [#11](https://github.com/toper/Toper.AgentTeamOffice/pull/11) |
-| 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ⏳ następne | – |
-| 12 | Postacie na żywo i animacje stanów | ⬜ | – |
+| 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ✅ | [#12](https://github.com/toper/Toper.AgentTeamOffice/pull/12) |
+| 12 | Postacie na żywo i animacje stanów | ⏳ następne | – |
 | 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ⬜ | – |
 
 ## 📖 Dokumentacja

@@ -29,13 +29,13 @@ describe('buildDeskModel', () => {
     expect(buildDeskModel(1, sessions, []).helpers.map(s => s.key)).toEqual(['1:c', '1:a'])
   })
 
-  it('caps_subagents_at_4_with_overflow', () => {
+  it('caps_subagents_at_5_with_overflow', () => {
     const sessions = [session('1:a', 1, at(1)), session('1:b', 1, at(2))]
-    const subagents = [1, 2, 3, 4, 5, 6].map(i => subagent(`s${i}`, i % 2 ? '1:a' : '1:b', 1, at(i)))
+    const subagents = [1, 2, 3, 4, 5, 6, 7].map(i => subagent(`s${i}`, i % 2 ? '1:a' : '1:b', 1, at(i)))
 
     const model = buildDeskModel(1, sessions, subagents)
 
-    expect(model.subagents.map(s => s.key)).toEqual(['s6', 's5', 's4', 's3'])
+    expect(model.subagents.map(s => s.key)).toEqual(['s7', 's6', 's5', 's4', 's3'])
     expect(model.overflow).toBe(2)
   })
 

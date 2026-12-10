@@ -1,14 +1,18 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { connectOffice, type OfficeConnection } from '../api/officeHub'
-import type { ActorState, SessionView } from '../api/types'
+import type { ActorState, SessionView, UserView } from '../api/types'
 import { buildDeskModel } from '../office/deskModel'
+import { computeLayout } from '../scene/layout'
+import { retryWithBackoff } from '../scene/retry'
+import type { OfficeScene } from '../scene/OfficeScene'
 import { redirectToLoginIfLoggedOut } from '../sessionLost'
 import { useAuthStore } from '../stores/auth'
 import { useOfficeStore } from '../stores/office'
 
-// Temporary text view of the office state (the 3D scene comes later).
+// The 3D scene shows the office; a visually hidden text list keeps the state readable for screen
+// readers (and becomes visible when WebGL is unavailable).
 const office = useOfficeStore()
 const auth = useAuthStore()
 const router = useRouter()
@@ -33,9 +37,70 @@ const desks = computed(() =>
 
 const task = (s: SessionView) => [s.folder, s.branch].filter(Boolean).join(' · ') || s.sessionId
 
+const sceneHost = ref<HTMLElement>()
+/** Set while the scene cannot be shown: the text list becomes visible with this message. */
+const sceneError = ref<string | null>(null)
+let scene: OfficeScene | undefined
+let mounted = false
+const stopRetries = new AbortController()
+/** Model loading is retried after 5 s, 15 s, then every 60 s. */
+const MODEL_RETRY_DELAYS = [5_000, 15_000, 60_000]
+let stopWatchers: (() => void)[] = []
+
+const deskOwners = computed(() => {
+  const owners = new Map<number, UserView>()
+  for (const u of office.users.values()) if (u.desk !== null) owners.set(u.desk, u)
+  return owners
+})
+
+function syncOwners() {
+  for (let i = 1; i <= office.deskCount; i++) scene?.setDeskOwner(i, deskOwners.value.get(i) ?? null)
+}
+
+async function startScene() {
+  try {
+    // Loaded lazily: three.js stays out of the login bundle and out of unit tests.
+    const { OfficeScene } = await import('../scene/OfficeScene')
+    if (!mounted || !sceneHost.value) return
+    scene = new OfficeScene(sceneHost.value)
+  } catch (error) {
+    console.error('Nie udało się uruchomić sceny 3D.', error)
+    sceneError.value = 'Nie udało się uruchomić widoku 3D – poniżej stan biura w formie listy.'
+    return
+  }
+  const sceneRef = scene
+  stopWatchers = [
+    watch(
+      () => office.deskCount,
+      n => {
+        scene?.setLayout(computeLayout(n))
+        syncOwners()
+      },
+      { immediate: true },
+    ),
+    watch(deskOwners, syncOwners),
+  ]
+  const loaded = await retryWithBackoff(() => sceneRef.loadModels(), MODEL_RETRY_DELAYS, stopRetries.signal, (_, error) => {
+    console.error('Nie udało się wczytać modeli 3D biura.', error)
+    sceneError.value = 'Nie udało się wczytać modeli biura — widok uproszczony.'
+  })
+  if (loaded) sceneError.value = null
+}
+
 let connection: OfficeConnection | undefined
-onMounted(() => (connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router))))
-onUnmounted(() => void connection?.stop())
+onMounted(() => {
+  mounted = true
+  connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router))
+  void startScene()
+})
+onUnmounted(() => {
+  mounted = false
+  stopRetries.abort()
+  void connection?.stop()
+  for (const stop of stopWatchers) stop()
+  scene?.dispose()
+  scene = undefined
+})
 </script>
 
 <template>
@@ -48,34 +113,80 @@ onUnmounted(() => void connection?.stop())
       </span>
     </header>
 
-    <p v-if="desks.length === 0">Nikt nie ma jeszcze przypisanego biurka.</p>
-    <ul class="desks">
-      <li v-for="{ user, model } in desks" :key="user.id">
-        <strong :style="{ color: user.color }">Biurko {{ user.desk }} – {{ user.displayName }}</strong>
-        <template v-if="model.main">
-          <div>
-            {{ task(model.main) }} — {{ stateLabels[model.main.state] }}
-            <div v-if="model.main.title" class="title">{{ model.main.title }}</div>
-          </div>
-          <ul>
-            <li v-for="h in model.helpers" :key="h.key">
-              pomocnik: {{ task(h) }} — {{ stateLabels[h.state] }}<span v-if="h.title"> ({{ h.title }})</span>
-            </li>
-            <li v-for="a in model.subagents" :key="a.key">
-              subagent {{ a.agentType ?? a.agentId }} — {{ stateLabels[a.state] }}
-            </li>
-            <li v-if="model.overflow > 0">+{{ model.overflow }}</li>
-          </ul>
-        </template>
-        <div v-else class="empty">nieobecny</div>
-      </li>
-    </ul>
+    <div v-show="!sceneError" ref="sceneHost" class="scene" aria-hidden="true"></div>
+    <p v-if="sceneError" class="error" role="status">{{ sceneError }}</p>
+
+    <section :class="{ 'visually-hidden': !sceneError }" aria-label="Stan biura">
+      <p v-if="desks.length === 0">Nikt nie ma jeszcze przypisanego biurka.</p>
+      <ul class="desks">
+        <li v-for="{ user, model } in desks" :key="user.id">
+          <strong :style="{ color: user.color }">Biurko {{ user.desk }} – {{ user.displayName }}</strong>
+          <template v-if="model.main">
+            <div>
+              {{ task(model.main) }} — {{ stateLabels[model.main.state] }}
+              <div v-if="model.main.title" class="title">{{ model.main.title }}</div>
+            </div>
+            <ul>
+              <li v-for="h in model.helpers" :key="h.key">
+                pomocnik: {{ task(h) }} — {{ stateLabels[h.state] }}<span v-if="h.title"> ({{ h.title }})</span>
+              </li>
+              <li v-for="a in model.subagents" :key="a.key">
+                subagent {{ a.agentType ?? a.agentId }} — {{ stateLabels[a.state] }}
+              </li>
+              <li v-if="model.overflow > 0">+{{ model.overflow }}</li>
+            </ul>
+          </template>
+          <div v-else class="empty">nieobecny</div>
+        </li>
+      </ul>
+    </section>
+
+    <footer>
+      Modele 3D: <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">Kenney</a> (CC0)
+    </footer>
   </main>
 </template>
 
 <style scoped>
 .office {
   padding: 1rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.scene {
+  position: relative;
+  flex: 1;
+  min-height: 20rem;
+  border-radius: 8px;
+  overflow: hidden;
+}
+.scene :deep(.desk-plate) {
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+footer {
+  font-size: 0.8rem;
+  color: #666;
 }
 header {
   display: flex;

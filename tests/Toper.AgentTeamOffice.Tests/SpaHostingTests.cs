@@ -44,6 +44,18 @@ public sealed class SpaHostingTests : IDisposable
         Assert.Equal("console.log(1)", await response.Content.ReadAsStringAsync());
     }
 
+    [Fact]
+    public async Task Glb_models_are_served_as_gltf_binary()
+    {
+        using var app = AppWithIndex();
+        Directory.CreateDirectory(Path.Combine(_webRoot, "models"));
+        File.WriteAllBytes(Path.Combine(_webRoot, "models", "desk.glb"), [0x67, 0x6c, 0x54, 0x46]);
+        var response = await app.CreateHttpsClient().GetAsync("/models/desk.glb");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("model/gltf-binary", response.Content.Headers.ContentType?.MediaType);
+    }
+
     [Theory]
     [InlineData("/api/nope")]
     [InlineData("/api")]

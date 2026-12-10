@@ -12,10 +12,12 @@
   "dependencies": {
     "@microsoft/signalr": "11.0.0",
     "pinia": "4.1.0",
+    "three": "0.187.0",
     "vue": "3.5.47",
     "vue-router": "5.6.1"
   },
   "devDependencies": {
+    "@types/three": "0.187.0",
     "@vitejs/plugin-vue": "6.1.1",
     "typescript": "6.0.3",
     "vite": "8.4.2",

@@ -6,6 +6,8 @@ export default defineConfig({
   build: {
     outDir: '../src/Toper.AgentTeamOffice.Web/wwwroot',
     emptyOutDir: true,
+    // three.js lives in its own lazily loaded chunk (~620 kB minified).
+    chunkSizeWarningLimit: 700,
   },
   server: {
     proxy: {
