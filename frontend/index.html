@@ -4,6 +4,12 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Biuro agentów</title>
+    <script>
+      // Theme before the first paint (no flash): light unless the user chose dark (see src/theme.ts).
+      try {
+        if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('theme-dark')
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="app"></div>

@@ -140,15 +140,18 @@ async function copy(text: string, what: string) {
 .backdrop {
   position: fixed;
   inset: 0;
-  background: rgb(0 0 0 / 40%);
+  background: var(--backdrop);
   display: grid;
   place-items: center;
   z-index: 10;
 }
 .modal {
-  background: #fff;
-  padding: 1.25rem 1.5rem;
-  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  padding: 1.5rem 1.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-raised);
   width: min(48rem, 92vw);
   max-height: 90vh;
   overflow: auto;
@@ -166,10 +169,15 @@ fieldset {
   padding: 0;
 }
 .mono {
-  font-family: ui-monospace, Consolas, monospace;
+  font-family: var(--font-mono);
+}
+h2 {
+  margin-top: 0;
 }
 pre {
-  background: #f3f1ec;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-small);
   padding: 0.75rem;
   overflow: auto;
   font-size: 0.85rem;

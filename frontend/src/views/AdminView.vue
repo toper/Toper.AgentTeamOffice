@@ -151,8 +151,8 @@ async function revoke(k: AdminKey) {
               <template v-if="u.desk !== null">{{ u.desk }}</template>
               <span v-else class="warning">brak – nie pojawi się w biurze</span>
             </td>
-            <td>{{ u.isAdmin ? 'tak' : 'nie' }}</td>
-            <td>{{ u.isActive ? 'tak' : 'nie' }}</td>
+            <td><span v-if="u.isAdmin" class="badge">admin</span><span v-else class="muted">—</span></td>
+            <td><span :class="['badge', u.isActive ? 'ok' : 'muted-badge']">{{ u.isActive ? 'tak' : 'nie' }}</span></td>
             <td>{{ u.keyCount }}</td>
             <td class="buttons">
               <button type="button" @click="startEdit(u)">Edytuj</button>
@@ -161,7 +161,7 @@ async function revoke(k: AdminKey) {
           </tr>
         </tbody>
       </table>
-      <p><button type="button" @click="startCreate">Dodaj użytkownika</button></p>
+      <p><button type="button" class="primary" @click="startCreate">Dodaj użytkownika</button></p>
 
       <form v-if="editor" class="stack panel" novalidate @submit.prevent="save">
         <h3>{{ editor.mode === 'create' ? 'Nowy użytkownik' : `Edycja: ${editor.form.login}` }}</h3>
@@ -250,7 +250,7 @@ async function revoke(k: AdminKey) {
             <td><code>{{ k.prefix }}</code></td>
             <td>{{ formatDateTime(k.createdAt) }}</td>
             <td>{{ formatDateTime(k.lastUsedAt) }}</td>
-            <td>{{ keyStatus(k) }}</td>
+            <td><span :class="['badge', k.revokedAt === null ? 'ok' : 'muted-badge']">{{ keyStatus(k) }}</span></td>
             <td>
               <button v-if="k.revokedAt === null" type="button" @click="revoke(k)">Unieważnij</button>
             </td>
@@ -265,6 +265,7 @@ async function revoke(k: AdminKey) {
 <style scoped>
 .swatch {
   display: inline-block;
+  box-shadow: 0 0 0 1px var(--line);
   width: 0.8rem;
   height: 0.8rem;
   border-radius: 50%;
@@ -276,10 +277,11 @@ async function revoke(k: AdminKey) {
 }
 .panel {
   margin: 1rem 0;
-  padding: 1rem;
-  background: #fff;
-  border: 1px solid #ddd8cc;
-  border-radius: 6px;
+  padding: 1.25rem;
+  max-width: 30rem;
+  background: var(--surface-inner);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
 }
 .panel h3 {
   margin: 0;

@@ -1,6 +1,6 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
-import { resolveBuildVersion } from './src/buildVersion'
+import { resolveBuildVersion } from './src/buildVersion.ts'
 
 // Node global (no @types/node in this project).
 declare const process: { env: Record<string, string | undefined> }

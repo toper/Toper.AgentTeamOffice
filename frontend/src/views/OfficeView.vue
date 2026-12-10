@@ -10,6 +10,7 @@ import type { OfficeScene } from '../scene/OfficeScene'
 import { redirectToLoginIfLoggedOut } from '../sessionLost'
 import { useAuthStore } from '../stores/auth'
 import { useOfficeStore } from '../stores/office'
+import { theme } from '../theme'
 
 // The 3D scene shows the office; a visually hidden text list keeps the state readable for screen
 // readers (and becomes visible when WebGL is unavailable).
@@ -76,6 +77,8 @@ async function startScene() {
   }
   const sceneRef = scene
   stopWatchers = [
+    watch(theme, t => scene?.setTheme(t), { immediate: true }),
+
     watch(
       () => office.deskCount,
       n => {
@@ -152,7 +155,7 @@ onUnmounted(() => {
 
     <footer>
       Modele 3D: <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">Kenney</a> (CC0)
-      <span class="version">· wersja {{ appVersion }}</span>
+      <span class="version tabular">· wersja {{ appVersion }}</span>
     </footer>
   </main>
 </template>
@@ -171,7 +174,9 @@ onUnmounted(() => {
   position: relative;
   flex: 1;
   min-height: 20rem;
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-soft);
   overflow: hidden;
 }
 .scene :deep(.desk-plate) {
@@ -189,8 +194,8 @@ onUnmounted(() => {
   max-width: 13rem;
   padding: 0.1rem 0.45rem;
   border-radius: 6px;
-  background: rgb(255 255 255 / 0.92);
-  color: #2b2b2b;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  color: var(--text);
   font-size: 0.66rem;
   line-height: 1.25;
   text-align: center;
@@ -227,7 +232,7 @@ onUnmounted(() => {
   text-overflow: ellipsis;
 }
 .scene :deep(.line2) {
-  color: #555;
+  color: var(--text-2);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -247,8 +252,8 @@ onUnmounted(() => {
   min-width: 1.4rem;
   padding: 0 0.3rem;
   border-radius: 999px;
-  background: #fff;
-  color: #2b2b2b;
+  background: var(--surface);
+  color: var(--text);
   font-size: 0.9rem;
   font-weight: 700;
   line-height: 1.3;
@@ -280,13 +285,13 @@ onUnmounted(() => {
 }
 footer {
   font-size: 0.8rem;
-  color: #666;
+  color: var(--text-3);
 }
 .desks > li {
   margin: 0.75rem 0;
 }
 .title,
 .empty {
-  color: #666;
+  color: var(--text-3);
 }
 </style>

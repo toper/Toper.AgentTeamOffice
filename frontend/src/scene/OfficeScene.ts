@@ -186,6 +186,12 @@ export class OfficeScene {
     this.rebuild()
   }
 
+  /** Canvas background for the app theme (the room keeps its colours; plates follow CSS variables). */
+  setTheme(theme: 'light' | 'dark') {
+    this.scene.background = new Color(theme === 'dark' ? PALETTE.backgroundDark : PALETTE.background)
+    this.invalidate()
+  }
+
   /** Who sits at which desk (desk number → user); desks not in the map are free. One sync for all. */
   setDeskOwners(owners: ReadonlyMap<number, UserView>) {
     this.owners.clear()

@@ -17,6 +17,8 @@ import type { DeskSlot, OfficeLayout, Point } from './layout'
 /** Colours of the real office: grey striped carpet, white desks, black chairs, light-grey walls. */
 export const PALETTE = {
   background: '#e9ebee',
+  /** Canvas clear colour in the dark theme (the room itself keeps its colours). */
+  backgroundDark: '#0b2233',
   carpet: '#8a8d91',
   carpetStripe: '#83868a',
   wall: '#e2e4e7',
