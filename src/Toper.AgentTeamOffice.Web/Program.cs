@@ -18,7 +18,12 @@ builder.Services.AddSingleton<ApiKeyService>();
 builder.Services.AddOfficeRateLimits();
 builder.Services.AddSingleton(new ToolClassifier());
 builder.Services.AddSingleton<OfficeState>();
-builder.Services.AddSingleton<IOfficeSink, NoOpOfficeSink>();
+builder.Services.AddSingleton<UserDirectory>();
+builder.Services.AddSingleton<OfficeBroadcaster>();
+builder.Services.AddSingleton<IOfficeSink>(sp => sp.GetRequiredService<OfficeBroadcaster>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<OfficeBroadcaster>());
+builder.Services.AddHostedService<ExpiryService>();
+builder.Services.AddSignalR();
 
 var app = builder.Build();
 
@@ -30,6 +35,7 @@ await using (var scope = app.Services.CreateAsyncScope())
     await db.Database.MigrateAsync();
     await AdminSeeder.SeedAsync(db, options, scope.ServiceProvider.GetRequiredService<TimeProvider>());
 }
+await app.Services.GetRequiredService<UserDirectory>().ReloadAsync();
 
 app.UseLoginRateLimitKey();
 app.UseRateLimiter();
@@ -40,6 +46,7 @@ app.MapHealthChecks("/healthz");
 app.MapAuthEndpoints();
 app.MapProfileEndpoints();
 app.MapIngestEndpoints();
+app.MapHub<OfficeHub>("/hubs/office").RequireAuthorization();
 
 app.Run();
 
