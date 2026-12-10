@@ -30,7 +30,7 @@ async function logout() {
     <RouterLink to="/" class="brand">Biuro agentów</RouterLink>
     <nav aria-label="Menu główne">
       <RouterLink to="/">Biuro</RouterLink>
-      <RouterLink to="/profile">Mój profil</RouterLink>
+      <RouterLink v-if="!auth.me?.isViewer" to="/profile">Mój profil</RouterLink>
       <RouterLink v-if="auth.me?.isAdmin" to="/admin">Admin</RouterLink>
     </nav>
     <span class="spacer" />
@@ -43,7 +43,7 @@ async function logout() {
         <span class="dot" aria-hidden="true"></span>{{ connectionLabels[office.connection] }}
       </span>
     </template>
-    <span class="user">{{ auth.me?.displayName }}</span>
+    <span class="user">{{ auth.me?.isViewer ? 'Podgląd' : auth.me?.displayName }}</span>
     <button type="button" class="icon" :aria-label="themeLabel" :title="themeLabel" @click="toggleTheme">
       <svg v-if="theme === 'dark'" viewBox="0 0 24 24" aria-hidden="true">
         <circle cx="12" cy="12" r="4.2" />

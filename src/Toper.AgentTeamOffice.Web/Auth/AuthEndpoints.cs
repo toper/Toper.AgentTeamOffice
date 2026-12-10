@@ -13,8 +13,12 @@ public static class AuthEndpoints
     public const string CookieName = "ato_auth";
     public const string AdminPolicy = "admin";
     public const string AdminRole = "admin";
+    /// <summary>Signed in as a database user (has a NameIdentifier); the view-only account does not satisfy it (403).</summary>
+    public const string UserPolicy = "user";
     /// <summary>Claim holding <see cref="User.SecurityStamp"/> from the moment of login.</summary>
     public const string SecurityStampClaim = "ato:stamp";
+
+    private const string ViewerColor = "#8A8F98";
 
     public sealed record LoginRequest(string? Login, string? Password);
     public sealed record LoginLinkRequest(string? Token);
@@ -36,7 +40,8 @@ public static class AuthEndpoints
                 o.Events.OnValidatePrincipal = ValidateActiveAsync;
             });
         services.AddAuthorizationBuilder()
-            .AddPolicy(AdminPolicy, p => p.RequireRole(AdminRole));
+            .AddPolicy(AdminPolicy, p => p.RequireRole(AdminRole))
+            .AddPolicy(UserPolicy, p => p.RequireClaim(ClaimTypes.NameIdentifier));
         return services;
     }
 
@@ -55,6 +60,18 @@ public static class AuthEndpoints
 
     private static async Task ValidateActiveAsync(CookieValidatePrincipalContext ctx)
     {
+        if (ctx.Principal?.IsInRole(ViewerAccount.Role) ?? false)
+        {
+            // No database record: valid only while the configuration that issued the cookie is unchanged.
+            var options = ctx.HttpContext.RequestServices.GetRequiredService<OfficeOptions>();
+            if (!options.ViewerEnabled || ctx.Principal.FindFirstValue(SecurityStampClaim) != ViewerAccount.Stamp(options))
+            {
+                ctx.RejectPrincipal();
+                await ctx.HttpContext.SignOutAsync();
+            }
+            return;
+        }
+
         var idClaim = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         var wasAdmin = ctx.Principal?.IsInRole(AdminRole) ?? false;
         // A cookie without a stamp (issued before stamps existed) or with a rotated one is rejected.
@@ -87,9 +104,18 @@ public static class AuthEndpoints
     {
         var group = app.MapGroup("/api/auth");
 
-        group.MapPost("/login", async (LoginRequest body, AppDbContext db, IPasswordHasher<User> hasher, HttpContext http) =>
+        group.MapPost("/login", async (LoginRequest body, AppDbContext db, IPasswordHasher<User> hasher, HttpContext http,
+            OfficeOptions options) =>
         {
             if (string.IsNullOrEmpty(body.Login) || string.IsNullOrEmpty(body.Password)) return Results.Unauthorized();
+
+            // The viewer login takes over that name completely: no fallback to a database account with the same login.
+            if (options.ViewerEnabled && string.Equals(body.Login, options.ViewerLogin, StringComparison.OrdinalIgnoreCase))
+            {
+                if (!ViewerAccount.Matches(options, body.Login, body.Password)) return Results.Unauthorized();
+                await ViewerAccount.SignInAsync(http, options);
+                return Results.NoContent();
+            }
 
             var user = await db.Users.FirstOrDefaultAsync(u => u.Login == body.Login);
             if (user is null || !user.IsActive) return Results.Unauthorized();
@@ -120,9 +146,17 @@ public static class AuthEndpoints
 
         group.MapGet("/me", async (ClaimsPrincipal principal, AppDbContext db) =>
         {
+            if (principal.IsInRole(ViewerAccount.Role))
+            {
+                return Results.Ok(new
+                {
+                    Id = 0, Login = principal.FindFirstValue(ClaimTypes.Name), ViewerAccount.DisplayName, Color = ViewerColor,
+                    Desk = (int?)null, IsAdmin = false, IsPluginAccount = false, IsViewer = true,
+                });
+            }
             var id = int.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == id);
-            return Results.Ok(new { u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsPluginAccount });
+            return Results.Ok(new { u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsPluginAccount, IsViewer = false });
         }).RequireAuthorization();
 
         return app;

@@ -11,6 +11,8 @@ declare module 'vue-router' {
     public?: boolean
     admin?: boolean
     linkLogin?: boolean
+    /** Not for the view-only account (redirected to the office). */
+    noViewer?: boolean
   }
 }
 
@@ -20,8 +22,8 @@ export const router = createRouter({
     { path: '/login', component: LoginView, meta: { public: true } },
     { path: '/login/link', component: LoginLinkView, meta: { public: true, linkLogin: true } },
     { path: '/', component: OfficeView },
-    { path: '/profile', component: ProfileView },
-    { path: '/admin', component: AdminView, meta: { admin: true } },
+    { path: '/profile', component: ProfileView, meta: { noViewer: true } },
+    { path: '/admin', component: AdminView, meta: { admin: true, noViewer: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
