@@ -4,10 +4,10 @@ import {
   CHARACTER_SCALE,
   SEAT_DISTANCE,
   SIT_FORWARD,
-  CHARACTER_RADIUS,
   computeLayout,
   DESK_DEPTH,
   DESK_PITCH,
+  MIN_SPOT_DISTANCE,
   type DeskSlot,
   type Point,
   type ShelfSlot,
@@ -48,7 +48,9 @@ function box(origin: Point, facing: number, along: [number, number], fwd: [numbe
 const spots = (d: DeskSlot) => [...d.helperSpots, ...d.subagentSpots]
 /** Desk top plus the chair and the semicircle of spots behind the seated person. */
 const deskArea = (d: DeskSlot) =>
-  box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-(SEAT_DISTANCE + ARC_RADIUS + CHARACTER_RADIUS), DESK_DEPTH / 2])
+  box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-(SEAT_DISTANCE + ARC_RADIUS + CLEARANCE), DESK_DEPTH / 2])
+/** Half the minimum spot distance: a spot this close to an area edge may touch a neighbour's spot. */
+const CLEARANCE = MIN_SPOT_DISTANCE / 2
 /** Bookcases (0.5 deep) plus the browsing area in front. */
 const shelfArea = (s: ShelfSlot) => box(s.position, s.facing, [-s.width / 2, s.width / 2], [-0.3, 1.3])
 /** The way in through the door. */
@@ -93,8 +95,8 @@ describe('computeLayout', () => {
           expect(ahead(a, b.position)).toBeCloseTo(DESK_DEPTH, 6)
         }
       }
-      // Two islands up to 12 desks, three above; balanced.
-      if (n > 1) expect(islands).toHaveLength(n > 12 ? 3 : 2)
+      // Two islands up to 16 desks (12 = 2 × 6), three above; balanced.
+      if (n > 1) expect(islands).toHaveLength(n > 16 ? 3 : 2)
       const sizes = islands.map(i => i.length)
       if (sizes.length) expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
     }
@@ -105,25 +107,31 @@ describe('computeLayout', () => {
       for (const d of computeLayout(n).desks) {
         // The chair (~0.45 half-depth) stands clear of the desk's front edge.
         expect(ahead(d, d.seat)).toBeLessThanOrEqual(-(DESK_DEPTH / 2 + 0.45))
-        // Beside (helpers, ±90°) or behind the chair, never towards the desk.
-        for (const s of spots(d)) expect(ahead(d, s.position)).toBeLessThanOrEqual(ahead(d, d.seat) + 1e-6)
+        // Subagents behind the chair, helpers beside it; nobody at or across the desk.
+        for (const s of d.subagentSpots) expect(ahead(d, s.position)).toBeLessThan(ahead(d, d.seat))
+        for (const s of d.helperSpots) expect(ahead(d, s.position)).toBeLessThan(-DESK_DEPTH / 2)
+        expect(ahead(d, d.overflowBadgeSpot)).toBeLessThan(Math.min(...d.subagentSpots.map(s => ahead(d, s.position))))
       }
   })
 
-  it('spots_form_a_semicircle_around_the_seat_facing_it', () => {
+  it('subagent_spots_form_an_arc_behind_the_seat_facing_it', () => {
     for (const d of computeLayout(12).desks) {
-      for (const s of spots(d)) {
+      expect(d.subagentSpots).toHaveLength(5)
+      for (const s of d.subagentSpots) {
         expect(dist(s.position, d.seat)).toBeCloseTo(ARC_RADIUS, 2)
         // Looking at the seat.
         const [fx, fz] = forward(s.facing)
         const to = [(d.seat[0] - s.position[0]) / ARC_RADIUS, (d.seat[1] - s.position[1]) / ARC_RADIUS]
         expect(fx * to[0] + fz * to[1]).toBeGreaterThan(0.99)
       }
-      // The arc spans 180°: the helpers sit at its two ends, beside the chair.
-      const [h1, h2] = d.helperSpots.map(s => s.position)
-      const cos = ((h1[0] - d.seat[0]) * (h2[0] - d.seat[0]) + (h1[1] - d.seat[1]) * (h2[1] - d.seat[1])) / ARC_RADIUS ** 2
-      const angle = Math.acos(Math.max(-1, Math.min(1, cos)))
-      expect((angle * 180) / Math.PI).toBeGreaterThanOrEqual(179)
+      // Span between the two end spots: 120-130°.
+      const [e1, e2] = [d.subagentSpots[0].position, d.subagentSpots[4].position]
+      const cos = ((e1[0] - d.seat[0]) * (e2[0] - d.seat[0]) + (e1[1] - d.seat[1]) * (e2[1] - d.seat[1])) / ARC_RADIUS ** 2
+      const span = (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI
+      expect(span).toBeGreaterThanOrEqual(120)
+      expect(span).toBeLessThanOrEqual(130)
+      // Helpers face the desk, like the person at it.
+      for (const s of d.helperSpots) expect(s.facing).toBe(d.facing)
     }
   })
 
@@ -135,29 +143,35 @@ describe('computeLayout', () => {
     expect(CHARACTER_SCALE).toBeGreaterThanOrEqual(0.8)
   })
 
-  it('characters_on_spots_do_not_collide', () => {
+  it('characters_on_spots_keep_their_distance', () => {
     for (let n = 0; n <= 20; n++) {
       const { desks } = computeLayout(n)
       const all = desks.flatMap(d => spots(d).map(s => s.position))
       for (let i = 0; i < all.length; i++)
-        for (let j = i + 1; j < all.length; j++) expect(dist(all[i], all[j])).toBeGreaterThanOrEqual(2 * CHARACTER_RADIUS)
+        for (let j = i + 1; j < all.length; j++) expect(dist(all[i], all[j])).toBeGreaterThanOrEqual(MIN_SPOT_DISTANCE - 1e-9)
       for (const d of desks) {
-        // Clear of the own chair (~0.45) and inside the desk's own area (not a neighbour's).
+        const area = deskArea(d)
+        const inside = ([x, z]: Point) =>
+          x - CLEARANCE >= area.min[0] - 1e-9 &&
+          x + CLEARANCE <= area.max[0] + 1e-9 &&
+          z - CLEARANCE >= area.min[1] - 1e-9 &&
+          z + CLEARANCE <= area.max[1] + 1e-9
+        // Clear of the own chair (~0.45 + a character) and inside the desk's own area (not a neighbour's).
         for (const s of spots(d)) {
-          expect(dist(s.position, d.seat)).toBeGreaterThanOrEqual(0.45 + CHARACTER_RADIUS)
-          const area = deskArea(d)
-          const [x, z] = s.position
-          expect(x - CHARACTER_RADIUS >= area.min[0] - 1e-9 && x + CHARACTER_RADIUS <= area.max[0] + 1e-9).toBe(true)
-          expect(z - CHARACTER_RADIUS >= area.min[1] - 1e-9 && z + CHARACTER_RADIUS <= area.max[1] + 1e-9).toBe(true)
+          expect(dist(s.position, d.seat)).toBeGreaterThanOrEqual(0.45 + CLEARANCE)
+          expect(inside(s.position)).toBe(true)
         }
+        // The "+N" badge stays within the desk's own area too.
+        const [bx, bz] = d.overflowBadgeSpot
+        expect(bx >= area.min[0] - 1e-9 && bx <= area.max[0] + 1e-9 && bz >= area.min[1] - 1e-9 && bz <= area.max[1] + 1e-9).toBe(true)
       }
     }
   })
 
-  it('each_desk_has_2_helper_and_4_subagent_spots', () => {
+  it('each_desk_has_2_helper_and_5_subagent_spots', () => {
     for (const desk of computeLayout(12).desks) {
       expect(desk.helperSpots).toHaveLength(2)
-      expect(desk.subagentSpots).toHaveLength(4)
+      expect(desk.subagentSpots).toHaveLength(5)
     }
   })
 

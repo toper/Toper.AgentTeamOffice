@@ -22,7 +22,7 @@
 - Stany (wartości na drucie): `computer`, `library`, `thinking`, `waiting`, `idle`.
 - Wygasanie (domyślne, konfigurowalne): aktywny → `idle` po 10 min, `idle` → sesja znika po 30 min, subagent znika po 10 min ciszy.
 - Biurka: `ATO_DESK_COUNT` domyślnie 12, jedno biurko = jeden użytkownik.
-- Przy biurku max 4 subagentów, reszta jako `+N`.
+- Przy biurku max 5 subagentów, reszta jako `+N`.
 - Jeden obraz Docker, port 8080, wolumen `/data`, TLS na zewnętrznym nginx (Portainer), WebSocket dla `/hubs/`.
 - Język UI: polski. Atrybucja Kenney (CC0) w stopce.
 - Pobieranie paczek z modelami (Kenney) wymaga zgody użytkownika w czacie przed pobraniem.
@@ -379,7 +379,7 @@ Serce systemu. Czysty kod, bez I/O, z czasem przekazywanym jawnie.
   - `src/api/types.ts`: `SessionView`, `SubagentView`, `UserView`, `OfficeSnapshot` (pola jak w Task 4, camelCase, daty jako string ISO), `type ActorState = 'computer'|'library'|'thinking'|'waiting'|'idle'`.
   - `useOfficeStore` (Pinia): stan `{ deskCount, users: Map<number,UserView>, sessions: Map<string,SessionView>, subagents: Map<string,SubagentView>, connection: 'connecting'|'online'|'offline' }`; akcje `applySnapshot(s)`, `applyDelta(kind: string, payload: unknown)`. `userRemoved` usuwa też sesje i subagentów użytkownika. Gettery `counts` → `{ people, sessions, subagents }` (`people` = użytkownicy z ≥ 1 sesją).
   - `connectOffice(store)` w `officeHub.ts`: `HubConnectionBuilder().withUrl('/hubs/office').withAutomaticReconnect()`, rejestracja handlerów `snapshot` + 6 delt, aktualizacja `connection`. Po `onreconnected` serwer sam przysyła snapshot (Task 6).
-  - `buildDeskModel(userId, sessions, subagents) -> DeskModel`: `{ main?: SessionView, helpers: SessionView[], subagents: SubagentView[], overflow: number }`. `main` = sesja o najnowszym `lastEventAt`, `helpers` = pozostałe sesje (od najnowszej), `subagents` = subagenci wszystkich sesji użytkownika od najnowszego, max 4, `overflow` = reszta.
+  - `buildDeskModel(userId, sessions, subagents) -> DeskModel`: `{ main?: SessionView, helpers: SessionView[], subagents: SubagentView[], overflow: number }`. `main` = sesja o najnowszym `lastEventAt`, `helpers` = pozostałe sesje (od najnowszej), `subagents` = subagenci wszystkich sesji użytkownika od najnowszego, max 5, `overflow` = reszta.
   - `useAuthStore`: `me`, `login()`, `logout()`, `fetchMe()`. Router guard: niezalogowany → `/login`; `/admin` tylko dla `isAdmin`.
   - Trasy: `/login`, `/` (biuro), `/profile`, `/admin`.
   - `vite.config.ts`: `build.outDir = '../src/Toper.AgentTeamOffice.Web/wwwroot'`, `emptyOutDir: true`, dev proxy `/api` i `/hubs` (ws) na `http://localhost:5080`.
@@ -388,7 +388,7 @@ Serce systemu. Czysty kod, bez I/O, z czasem przekazywanym jawnie.
 - [ ] **Step 1:** Szkielet `npm create vite@latest frontend -- --template vue-ts`, zależności (`pinia`, `vue-router`, `@microsoft/signalr`, `three`, `@types/three`, `vitest`).
 - [ ] **Step 2: Napisz testy:**
   - `officeStore.test.ts`: `applySnapshot_replaces_state`; `sessionUpdated_upserts`; `sessionRemoved_removes`; `userRemoved_removes_users_sessions_and_subagents`; `counts`.
-  - `deskModel.test.ts`: `main_is_latest_session`; `helpers_are_other_sessions`; `caps_subagents_at_4_with_overflow` (6 subagentów → 4 + `overflow == 2`); `no_sessions_gives_empty_model`.
+  - `deskModel.test.ts`: `main_is_latest_session`; `helpers_are_other_sessions`; `caps_subagents_at_5_with_overflow` (7 subagentów → 5 + `overflow == 2`); `no_sessions_gives_empty_model`.
 - [ ] **Step 3:** `npm test` → FAIL.
 - [ ] **Step 4:** Zaimplementuj store, model biurka, klienta huba, logowanie, guard i tymczasowy tekstowy widok biura.
 - [ ] **Step 5:** `npm test` → PASS; `npm run build` → pliki w `wwwroot`. `dotnet run` + logowanie w przeglądarce + zdarzenie wysłane skryptem w trybie normalnym → stan widoczny w tekstowym widoku bez odświeżania.
@@ -424,7 +424,7 @@ Serce systemu. Czysty kod, bez I/O, z czasem przekazywanym jawnie.
 **Interfaces:**
 - Consumes: `useOfficeStore` (`deskCount`, `users`).
 - Produces:
-  - `computeLayout(deskCount: number) -> OfficeLayout`: `{ room: { width, depth }, desks: { index: number /*1-based*/, position: [x,z], facing: number /*rad*/, helperSpots: [x,z][] /*2*/, subagentSpots: [x,z][] /*4*/ }[], shelves: { position: [x,z], standSpots: [x,z][] }[], door: [x,z] }`. Siatka rzędów biurek po 4, sala rośnie z liczbą biurek (sensownie do 20), biblioteczka pod jedną ze ścian, drzwi na przeciwnej krawędzi.
+  - `computeLayout(deskCount: number) -> OfficeLayout`: `{ room: { width, depth }, desks: { index: number /*1-based*/, position: [x,z], facing: number /*rad*/, helperSpots: Spot[] /*2*/, subagentSpots: Spot[] /*5, łuk za krzesłem*/, overflowBadgeSpot: [x,z] }[], shelves: { position: [x,z], standSpots: [x,z][] }[], door: [x,z] }`. Siatka rzędów biurek po 4, sala rośnie z liczbą biurek (sensownie do 20), biblioteczka pod jedną ze ścian, drzwi na przeciwnej krawędzi.
   - `class OfficeScene { constructor(container: HTMLElement); setLayout(l: OfficeLayout); setDeskOwner(index: number, user: UserView | null); dispose(); }`: kamera ortograficzna izometryczna (obrót 45°, pochylenie ~35,26°), pan (przeciąganie) i zoom (kółko) z ograniczeniami, bez obrotu; resize; `requestAnimationFrame` z pauzą przy ukrytej karcie.
   - `assets.ts`: `loadAssets() -> Promise<OfficeAssets>` z `GLTFLoader` i cache'em (biurko, krzesło, monitor, regał, drzwi/ściany, postać).
   - `labels.ts`: `createLabel(text: string, className: string) -> CSS2DObject` (ustawia `textContent`, nigdy `innerHTML`).

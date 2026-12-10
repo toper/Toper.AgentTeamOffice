@@ -21,13 +21,12 @@ export interface DeskSlot {
    * SIT_FORWARD towards the desk, at height SIT_HEIGHT.
    */
   sitPosition: Point
-  /**
-   * Two spots at the ends of a semicircle around the seat (beside the chair) for the user's other
-   * sessions, facing the seat.
-   */
+  /** Two spots beside the chair for the user's other sessions (helpers), facing the desk. */
   helperSpots: Spot[]
-  /** Four spots on the same semicircle, behind the chair, facing the seat. */
+  /** Five spots on an arc behind the chair, facing the seat (MAX_VISIBLE_SUBAGENTS). */
   subagentSpots: Spot[]
+  /** Where the "+N" label for subagents beyond the visible five goes: just behind the arc. */
+  overflowBadgeSpot: Point
 }
 
 /** A run of bookcases (the library agents walk to): tall along the back wall, low under the windows. */
@@ -67,36 +66,48 @@ export interface OfficeLayout {
 }
 
 /** Up to this many desks stand in two islands; more get a third (keeps the room from getting too deep). */
-const TWO_ISLANDS_MAX_DESKS = 12
+const TWO_ISLANDS_MAX_DESKS = 16
 /** Desk top size (Kenney desk at scene scale): DESK_DEPTH across the island. */
 export const DESK_DEPTH = 1.12
 /** Characters are drawn at this fraction of the model scale (MODEL_SCALE in assets.ts). */
 export const CHARACTER_SCALE = 0.85
 /**
- * Room a standing character takes, as a circle: a Kenney mini character at CHARACTER_SCALE is
- * ~1.3 wide (arms, big head) and ~0.8 deep.
+ * Minimum distance between any two standing spots. A Kenney mini character at CHARACTER_SCALE is
+ * ~1.3 wide and ~0.8 deep, so neighbours on the arc may overlap slightly (arms), never fully.
  */
-export const CHARACTER_RADIUS = 0.65
+export const MIN_SPOT_DISTANCE = 0.9
 /** Seated pose ('sit' clip) on the Kenney office chair, found empirically. */
 export const SIT_HEIGHT = 0.55
 export const SIT_FORWARD = 0.12
 /** Distance of the chair from the desk centre: the chair (~0.63 deep) stands clear of the desk edge. */
 export const SEAT_DISTANCE = 1.2
 /**
- * Radius of the semicircle of helper/subagent spots around the seat: six characters 36° apart
- * need a chord of at least 2 * CHARACTER_RADIUS (2R sin 18° >= 1.3).
+ * Arc of subagent spots around the seat: five spots 32° apart (128° span), radius chosen so that
+ * neighbours are MIN_SPOT_DISTANCE apart (2R sin 16° ≈ 0.91) and well clear of the chair.
  */
-export const ARC_RADIUS = 2.15
-/** Pair spacing along an island: two neighbouring semicircles (R + character) side by side, plus a gap. */
-export const DESK_PITCH = 2 * (ARC_RADIUS + CHARACTER_RADIUS) + 0.2
+export const ARC_RADIUS = 1.65
+const SUBAGENT_ANGLES = [-64, -32, 0, 32, 64]
+/** Lateral reach of the arc's end spots from the seat (R sin 64°, ~1.48). */
+const ARC_REACH = ARC_RADIUS * Math.sin((64 * Math.PI) / 180)
 /**
- * Half-width of an island's occupied strip, from its centre line: half a desk plus the seat and the
- * semicircle behind it.
+ * Pair spacing along an island: the end spots of neighbouring arcs keep MIN_SPOT_DISTANCE
+ * (arcs touch but do not interpenetrate). Rounded up to 0.1: 3.9.
  */
-// Rounded up to 0.1 so room sizes stay round numbers (4.6).
-const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS * Math.cos(Math.PI / 10) + CHARACTER_RADIUS) * 10) / 10
-/** Free aisle between the strips of the two islands. */
-const WALKWAY = 2
+export const DESK_PITCH = Math.ceil((2 * ARC_REACH + MIN_SPOT_DISTANCE) * 10) / 10
+/** Helpers stand beside the chair, a little towards the desk, clear of the arc and the neighbours. */
+const HELPERS: Point[] = [
+  [-1.15, -0.35],
+  [1.15, -0.35],
+]
+/** The "+N" badge sits this far behind the arc. */
+const BADGE_GAP = 0.45
+/**
+ * Half-width of an island's occupied strip, from its centre line: half a desk, the seat, the arc
+ * and the badge behind it, rounded up to 0.1 (3.9).
+ */
+const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS + BADGE_GAP) * 10) / 10
+/** Free aisle between the strips of neighbouring islands (walkable). */
+const WALKWAY = 1.6
 /** Wide enough for low bookcases under the windows plus a walkway in front of them. */
 const SIDE_MARGIN = 2
 const LIBRARY_DEPTH = 2.4
@@ -110,12 +121,6 @@ const KITCHEN_WIDTH = 3.4
 
 // Offsets in the desk's frame: +z is behind the seated person, away from the desk and its partner.
 const SEAT: Point = [0, SEAT_DISTANCE]
-/**
- * Spot angles on the semicircle, from straight behind the seat (0) to beside it (±90°): a 180° arc,
- * 36° apart. The outer two are the helpers (beside the chair), the inner four the subagents.
- */
-const HELPER_ANGLES = [-90, 90]
-const SUBAGENT_ANGLES = [-54, -18, 18, 54]
 
 // Shelf frame: x along the wall, z forward (away from the bookcases).
 const SHELF_STAND: Point[] = [
@@ -161,17 +166,20 @@ function desk(index: number, position: Point, facing: number): DeskSlot {
     facing,
     seat,
     sitPosition: place(position, [0, SEAT_DISTANCE - SIT_FORWARD], facing),
-    helperSpots: HELPER_ANGLES.map(onArc),
+    helperSpots: HELPERS.map(([x, z]) => ({ position: place(position, [SEAT[0] + x, SEAT[1] + z], facing), facing })),
     subagentSpots: SUBAGENT_ANGLES.map(onArc),
+    overflowBadgeSpot: place(position, [0, SEAT[1] + ARC_RADIUS + BADGE_GAP], facing),
   }
 }
 
 /**
  * Pure office plan. Desks form islands of back-to-back pairs (monitors facing each other across the
  * join, chairs on the outer sides), running from the back wall towards the front: two islands up to
- * 12 desks, three above (so 20 desks stay at 4 pairs per island instead of a very deep room). Desks
+ * 16 desks (12 desks = 2 × 6, 16 = 2 × 8, ~19 units deep), three above (20 desks = 4 pairs per
+ * island instead of 5). Desks
  * are split evenly (the first islands get the extra ones) and numbered island by island, pair by
- * pair, west seat first. Each seat has a semicircle of six spots behind it for helpers and subagents.
+ * pair, west seat first. Each seat has two helper spots beside the chair and an arc of five subagent
+ * spots behind it.
  * Around them: a library of bookcases along the back wall (-z) and under the windows of the left
  * wall (-x); the door on the front (+z) edge; a coffee corner in the front-right corner.
  */

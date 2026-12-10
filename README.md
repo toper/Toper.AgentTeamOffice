@@ -50,7 +50,7 @@ Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. 
 | 😌 | **siedzi spokojnie, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
 | 🚪 | **wchodzi / wychodzi drzwiami** | sesja się zaczyna / kończy (albo wygasa po dłuższej ciszy) |
 
-Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 4 subagentów, resztę jako odznakę `+N`.
+Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`.
 
 ## ⚙️ Jak to działa
 

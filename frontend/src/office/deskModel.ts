@@ -1,6 +1,6 @@
 import type { SessionView, SubagentView } from '../api/types'
 
-export const MAX_VISIBLE_SUBAGENTS = 4
+export const MAX_VISIBLE_SUBAGENTS = 5
 
 export interface DeskModel {
   /** The user's freshest session: the character sitting at the desk. */
