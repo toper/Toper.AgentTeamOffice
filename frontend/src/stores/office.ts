@@ -1,15 +1,14 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
+import { deltaGuards, sanitizeSnapshot } from '../api/guards'
 import type { OfficeDeltas, OfficeSnapshot, SessionView, SubagentView, UserView } from '../api/types'
 
 export type ConnectionState = 'connecting' | 'online' | 'offline'
 
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
-
 /**
  * Live office state fed by the hub. Tolerates out-of-order data: deltas for unknown users are
  * ignored, a subagent whose session is unknown is kept until the session arrives, removals of
- * unknown keys are no-ops and every delta is idempotent. A snapshot replaces everything.
+ * unknown keys are no-ops and every delta is idempotent. Payloads and snapshot items that fail the runtime shape guards are dropped. A snapshot replaces everything.
  */
 export const useOfficeStore = defineStore('office', () => {
   const deskCount = ref(0)
@@ -26,7 +25,9 @@ export const useOfficeStore = defineStore('office', () => {
     return { people: people.size, sessions: sessions.value.size, subagents: attached }
   })
 
-  function applySnapshot(s: OfficeSnapshot) {
+  function applySnapshot(raw: OfficeSnapshot) {
+    const s = sanitizeSnapshot(raw)
+    if (!s) return
     deskCount.value = s.deskCount
     users.value = new Map(s.users.map(u => [u.id, u]))
     sessions.value = new Map(s.sessions.map(x => [x.key, x]))
@@ -64,8 +65,10 @@ export const useOfficeStore = defineStore('office', () => {
   }
 
   function applyDelta(kind: string, payload: unknown) {
-    if (!Object.hasOwn(handlers, kind) || !isObject(payload)) return
-    ;(handlers[kind as keyof OfficeDeltas] as (p: unknown) => void)(payload)
+    if (!Object.hasOwn(handlers, kind)) return
+    const k = kind as keyof OfficeDeltas
+    if (!deltaGuards[k](payload)) return
+    ;(handlers[k] as (p: unknown) => void)(payload)
   }
 
   return { deskCount, users, sessions, subagents, connection, counts, applySnapshot, applyDelta, reset }
