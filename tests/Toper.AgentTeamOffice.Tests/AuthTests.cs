@@ -86,4 +86,34 @@ public class AuthTests
 
         Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
     }
+
+    private static string OversizedLoginJson() =>
+        JsonSerializer.Serialize(new { login = "admin", password = new string('x', 5000) });
+
+    [Fact]
+    public async Task Login_body_over_4096_bytes_returns_413()
+    {
+        using var app = NewApp();
+        var client = app.CreateHttpsClient();
+
+        var response = await client.PostAsync("/api/auth/login",
+            new StringContent(OversizedLoginJson(), System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Chunked_login_body_over_4096_bytes_returns_413()
+    {
+        using var app = NewApp();
+        var client = app.CreateHttpsClient();
+        var content = new StreamContent(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(OversizedLoginJson())));
+        content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/json");
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login") { Content = content };
+        request.Headers.TransferEncodingChunked = true;
+
+        var response = await client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
 }
