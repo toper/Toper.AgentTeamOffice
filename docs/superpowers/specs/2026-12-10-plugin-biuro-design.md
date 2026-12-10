@@ -84,7 +84,7 @@ więc istniejące wdrożenia bez tej zmiennej zachowują się jak dziś. Porówn
 
 **Rejestracja: `POST /api/v1/enroll`** (anonimowy, tylko HTTPS jak reszta API, limit rozmiaru treści jak przy
 logowaniu, osobny limiter na IP np. 10/min). Treść: `{ "code", "displayName", "machine" }`.
-- `displayName` przycięte, 1–40 znaków, jak nazwa wyświetlana konta.
+- `displayName` przycięte, 1–100 znaków (miejsce na adres e-mail), jak nazwa wyświetlana konta.
 - `machine` to krótka etykieta komputera (nazwa hosta) – tylko nazwa klucza w profilu, żeby osoba z dwoma
   komputerami odróżniła klucze; skrypt ją skraca i może pominąć.
 - Zły lub pusty kod → 403 (i liczy się do istniejącego limitera nieudanych prób).
