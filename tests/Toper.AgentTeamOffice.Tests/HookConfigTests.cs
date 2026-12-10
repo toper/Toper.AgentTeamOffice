@@ -115,6 +115,33 @@ public class HookConfigTests
     }
 
     [Theory]
+    [InlineData("http://biuro.example.com", true)]
+    [InlineData("https://biuro.example.com", false)]
+    [InlineData("http://localhost:5000", false)]
+    [InlineData("http://127.0.0.1:5000", false)]
+    [InlineData("http://[::1]:5000", false)]
+    public async Task Endpoint_warns_when_configured_public_url_would_send_key_unencrypted(string publicUrl, bool warns)
+    {
+        using var app = new TestApp(new Dictionary<string, string?>
+        {
+            ["ATO_ADMIN_LOGIN"] = TestUsers.AdminLogin,
+            ["ATO_ADMIN_PASSWORD"] = TestUsers.AdminPassword,
+            ["ATO_PUBLIC_URL"] = publicUrl,
+        });
+        var client = await TestUsers.LoggedInClientAsync(app, TestUsers.AdminLogin, TestUsers.AdminPassword);
+        var created = await (await client.PostAsJsonAsync("/api/profile/keys", new { name = "laptop" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        var response = await client.PostAsJsonAsync(Url, new { os = "unix", key = created.GetProperty("key").GetString() });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var instructions = body.GetProperty("instructions").EnumerateArray().Select(i => i.GetString()).ToList();
+        if (warns) Assert.Equal(ProfileEndpoints.InsecureUrlWarning, instructions[0]);
+        else Assert.DoesNotContain(ProfileEndpoints.InsecureUrlWarning, instructions);
+    }
+
+    [Theory]
     [InlineData("windows", "not-a-key")]
     [InlineData("windows", "ato_abcdefgh_unknownsecret")]
     [InlineData("amiga", null)]

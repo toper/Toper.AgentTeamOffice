@@ -86,7 +86,7 @@ public static class ProfileEndpoints
             {
                 SettingsJson = HookConfigBuilder.Build(body.Os!, publicUrl, body.Key!),
                 ScriptUrl = scriptUrl,
-                Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured),
+                Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured, IsInsecureRemote(publicUrl)),
             });
         });
 
@@ -103,10 +103,23 @@ public static class ProfileEndpoints
         "Uwaga: na serwerze nie ustawiono ATO_PUBLIC_URL, więc ATO_URL wzięto z adresu tego zapytania. "
         + "W produkcji administrator musi ustawić ATO_PUBLIC_URL na adres https biura, inaczej klucz może być wysyłany otwartym tekstem.";
 
-    private static string[] Instructions(string os, string scriptUrl, bool publicUrlConfigured)
+    public const string InsecureUrlWarning =
+        "Uwaga: adres biura (ATO_URL) nie jest https, więc klucz API byłby wysyłany nieszyfrowanym HTTP. "
+        + "Ustaw ATO_PUBLIC_URL na adres https biura (http jest akceptowalne tylko dla localhost).";
+
+    // Cleartext is fine only for loopback (local dev); any other non-https host would expose the Bearer key.
+    private static bool IsInsecureRemote(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme != Uri.UriSchemeHttps
+        && !uri.IsLoopback;
+
+    private static string[] Instructions(string os, string scriptUrl, bool publicUrlConfigured, bool insecure)
     {
         var steps = InstallSteps(os, scriptUrl);
-        return publicUrlConfigured ? steps : [PublicUrlWarning, .. steps];
+        var warnings = new List<string>();
+        if (insecure) warnings.Add(InsecureUrlWarning);
+        if (!publicUrlConfigured) warnings.Add(PublicUrlWarning);
+        return [.. warnings, .. steps];
     }
 
     private static string[] InstallSteps(string os, string scriptUrl) => os == HookConfigBuilder.Windows

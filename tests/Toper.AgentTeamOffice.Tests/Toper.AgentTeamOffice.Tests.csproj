@@ -22,7 +22,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="HookFixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="HookFixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
