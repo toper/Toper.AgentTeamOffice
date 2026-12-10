@@ -1,0 +1,35 @@
+# Stack Portainera (Repository stack: Compose path = deploy/docker-compose.yml) albo
+#   docker compose -f deploy/docker-compose.yml up -d --build
+# Obraz jest budowany na hoście z repozytorium (context: ..), bez rejestru.
+# Zmienne ustaw w Portainerze (Environment variables) albo w pliku .env obok tego pliku (nie commituj go).
+services:
+  agent-team-office:
+    # Domyślnie budowany lokalnie; ATO_IMAGE pozwala przypiąć konkretny tag (np. zbudowany na hoście z wersją).
+    # Celowo bez `pull_policy: build`: wdrożenie z gotowego lokalnego tagu (bez katalogu źródeł) nie może wymuszać budowania.
+    # Przebudowanie: `docker compose up -d --build` albo w Portainerze redeploy z przebudowaniem obrazu.
+    image: ${ATO_IMAGE:-agent-team-office:latest}
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    restart: unless-stopped
+    ports:
+      # Reverse proxy (np. Nginx Proxy Manager na innej maszynie) kieruje na http://<host>:${ATO_HOST_PORT}
+      - "${ATO_HOST_PORT:-8086}:8080"
+    environment:
+      ATO_PUBLIC_URL: ${ATO_PUBLIC_URL:-https://gatherclaude.toper.pl}
+      # Wymagane przy pierwszym starcie (tworzą konto admina); brak wartości = stack się nie uruchomi.
+      ATO_ADMIN_LOGIN: ${ATO_ADMIN_LOGIN:?ustaw ATO_ADMIN_LOGIN}
+      ATO_ADMIN_PASSWORD: ${ATO_ADMIN_PASSWORD:?ustaw ATO_ADMIN_PASSWORD}
+      # Adresy IP (lub sieci CIDR), po przecinku, od których ufamy X-Forwarded-For/Proto: JEDEN adres maszyny
+      # z reverse proxy (NPM). WYMAGANE za proxy: poza Development aplikacja odrzuca po zwykłym HTTP całe API,
+      # SignalR i /hooks (400 "HTTPS wymagany"), więc bez poprawnego ATO_KNOWN_PROXIES nic nie zadziała
+      # (/healthz i pliki statyczne tak). UWAGA: nie wpisuj bramy/podsieci Dockera, dopóki port hosta
+      # nie jest ograniczony firewallem do IP proxy: port jest dostępny w całej sieci LAN, więc każdy mógłby
+      # podszyć się pod proxy i fałszować X-Forwarded-* (patrz README).
+      ATO_KNOWN_PROXIES: ${ATO_KNOWN_PROXIES:-}
+      ATO_DESK_COUNT: ${ATO_DESK_COUNT:-12}
+    volumes:
+      - agent-team-office-data:/data
+
+volumes:
+  agent-team-office-data:
