@@ -2,22 +2,17 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Time.Testing;
 using Toper.AgentTeamOffice.Web.Data;
 
 namespace Toper.AgentTeamOffice.Tests;
 
 public class AuthTests
 {
-    // The fake clock starts at the real "now": the auth cookie's expiry is computed from the
-    // TimeProvider, and the HttpClient cookie container (real clock) would drop an expired cookie.
-    private static TestApp NewApp() => new(
-        new Dictionary<string, string?>
-        {
-            ["ATO_ADMIN_LOGIN"] = "admin",
-            ["ATO_ADMIN_PASSWORD"] = "Haslo123!",
-        },
-        time: new FakeTimeProvider(DateTimeOffset.UtcNow));
+    private static TestApp NewApp() => new(new Dictionary<string, string?>
+    {
+        ["ATO_ADMIN_LOGIN"] = "admin",
+        ["ATO_ADMIN_PASSWORD"] = "Haslo123!",
+    });
 
     private static Task<HttpResponseMessage> Login(HttpClient c, string login, string password) =>
         c.PostAsJsonAsync("/api/auth/login", new { login, password });

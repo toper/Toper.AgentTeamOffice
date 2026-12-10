@@ -9,7 +9,8 @@ namespace Toper.AgentTeamOffice.Tests;
 
 /// <summary>
 /// Test host: temp ATO_DATA_DIR, Development environment by default, overridable
-/// configuration (ATO_* keys), FakeTimeProvider and an https://localhost client.
+/// configuration (ATO_* keys), FakeTimeProvider (starts at the real "now", so cookie expiry matches
+/// the HttpClient cookie container's real clock) and an https://localhost client.
 /// </summary>
 public sealed class TestApp : WebApplicationFactory<Program>
 {
@@ -25,7 +26,7 @@ public sealed class TestApp : WebApplicationFactory<Program>
         FakeTimeProvider? time = null)
     {
         _environment = environment;
-        Time = time ?? new FakeTimeProvider(new DateTimeOffset(2026, 1, 1, 12, 0, 0, TimeSpan.Zero));
+        Time = time ?? new FakeTimeProvider(DateTimeOffset.UtcNow);
         Directory.CreateDirectory(_dataDir);
         _settings = new Dictionary<string, string?> { ["ATO_DATA_DIR"] = _dataDir };
         if (settings is not null)
