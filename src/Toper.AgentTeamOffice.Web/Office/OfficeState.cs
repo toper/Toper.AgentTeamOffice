@@ -42,6 +42,8 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
 
             // Events that are not tied to a session never create one.
             if (e.Event == "SubagentStart" && !hasAgent) return deltas;
+            // SubagentStop only removes a known subagent of a known session.
+            if (e.Event == "SubagentStop" && (!hasAgent || !_sessions.ContainsKey(sessionKey))) return deltas;
             if (e.Event == "SessionEnd")
             {
                 if (_sessions.TryGetValue(sessionKey, out var ending))

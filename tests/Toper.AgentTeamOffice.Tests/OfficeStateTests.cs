@@ -138,6 +138,28 @@ public class OfficeStateTests
         Assert.Single(_state.Live().Item1);
     }
 
+    [Theory]
+    [InlineData("a1")]
+    [InlineData(null)]
+    public void SubagentStop_for_unknown_session_does_not_create_one(string? agentId)
+    {
+        var deltas = _state.Apply(1, Ev("SubagentStop", agentId: agentId), T0);
+
+        Assert.Empty(deltas);
+        Assert.Empty(_state.Live().Item1);
+    }
+
+    [Fact]
+    public void SubagentStop_without_AgentId_produces_no_delta()
+    {
+        _state.Apply(1, Ev("SessionStart"), T0);
+
+        var deltas = _state.Apply(1, Ev("SubagentStop"), T0.AddMinutes(1));
+
+        Assert.Empty(deltas);
+        Assert.Equal(T0, Session().LastEventAt);
+    }
+
     [Fact]
     public void Subagent_event_after_Stop_recreates_subagent_lazily()
     {
