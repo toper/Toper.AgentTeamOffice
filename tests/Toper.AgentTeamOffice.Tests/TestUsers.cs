@@ -9,7 +9,7 @@ namespace Toper.AgentTeamOffice.Tests;
 internal static class TestUsers
 {
     public const string AdminLogin = "admin";
-    public const string AdminPassword = "Haslo123!";
+    public const string AdminPassword = "Haslo1234!";
 
     public static TestApp NewApp() => new(new Dictionary<string, string?>
     {

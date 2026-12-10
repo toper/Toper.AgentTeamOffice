@@ -90,7 +90,7 @@ onMounted(loadKeys)
             <td><code>{{ k.prefix }}</code></td>
             <td>{{ formatDateTime(k.createdAt) }}</td>
             <td>{{ formatDateTime(k.lastUsedAt) }}</td>
-            <td>{{ keyStatus(k) }}</td>
+            <td><span :class="['badge', k.revokedAt === null ? 'ok' : 'muted-badge']">{{ keyStatus(k) }}</span></td>
             <td>
               <button v-if="k.revokedAt === null" type="button" @click="revoke(k)">Unieważnij</button>
             </td>
@@ -98,7 +98,7 @@ onMounted(loadKeys)
         </tbody>
       </table>
       <p v-else class="muted">Nie masz jeszcze żadnego klucza.</p>
-      <p><button type="button" @click="showNewKey = true">Nowy klucz</button></p>
+      <p><button type="button" class="primary" @click="showNewKey = true">Nowy klucz</button></p>
     </section>
 
     <section>

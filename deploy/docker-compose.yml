@@ -16,8 +16,9 @@ services:
       # Reverse proxy (np. Nginx Proxy Manager na innej maszynie) kieruje na http://<host>:${ATO_HOST_PORT}
       - "${ATO_HOST_PORT:-8086}:8080"
     environment:
-      ATO_PUBLIC_URL: ${ATO_PUBLIC_URL:-https://gatherclaude.toper.pl}
-      # Wymagane przy pierwszym starcie (tworzą konto admina); brak wartości = stack się nie uruchomi.
+      # Publiczny adres https biura (trafia do konfiguracji hooków); brak wartości = stack się nie uruchomi.
+      ATO_PUBLIC_URL: ${ATO_PUBLIC_URL:?ustaw ATO_PUBLIC_URL}
+      # Wymagane przy pierwszym starcie (tworzą konto admina, hasło min. 10 znaków); brak wartości = stack się nie uruchomi.
       ATO_ADMIN_LOGIN: ${ATO_ADMIN_LOGIN:?ustaw ATO_ADMIN_LOGIN}
       ATO_ADMIN_PASSWORD: ${ATO_ADMIN_PASSWORD:?ustaw ATO_ADMIN_PASSWORD}
       # Adresy IP (lub sieci CIDR), po przecinku, od których ufamy X-Forwarded-For/Proto: JEDEN adres maszyny
@@ -28,6 +29,11 @@ services:
       # podszyć się pod proxy i fałszować X-Forwarded-* (patrz README).
       ATO_KNOWN_PROXIES: ${ATO_KNOWN_PROXIES:-}
       ATO_DESK_COUNT: ${ATO_DESK_COUNT:-12}
+      # Opcjonalne strojenie (liczby > 0; zero lub mniej = domyślna z ostrzeżeniem w logu).
+      ATO_ACTIVE_TIMEOUT_MINUTES: ${ATO_ACTIVE_TIMEOUT_MINUTES:-10}
+      ATO_IDLE_TIMEOUT_MINUTES: ${ATO_IDLE_TIMEOUT_MINUTES:-30}
+      ATO_SUBAGENT_TIMEOUT_MINUTES: ${ATO_SUBAGENT_TIMEOUT_MINUTES:-10}
+      ATO_INGEST_PER_KEY_PER_SECOND: ${ATO_INGEST_PER_KEY_PER_SECOND:-20}
     volumes:
       - agent-team-office-data:/data
 

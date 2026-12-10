@@ -51,9 +51,11 @@ public static class ProfileEndpoints
             return Results.NoContent();
         });
 
-        group.MapPost("/password", async (ChangePasswordRequest body, ClaimsPrincipal principal, AppDbContext db, IPasswordHasher<User> hasher) =>
+        group.MapPost("/password", async (ChangePasswordRequest body, ClaimsPrincipal principal, AppDbContext db,
+            IPasswordHasher<User> hasher, HttpContext http) =>
         {
-            if (string.IsNullOrEmpty(body.Current) || body.New is null || body.New.Length < MinPasswordLength)
+            if (string.IsNullOrEmpty(body.Current) || body.New is null
+                || body.New.Length < MinPasswordLength || body.New.Length > Admin.AdminEndpoints.MaxPasswordLength)
                 return Results.BadRequest();
 
             var user = await db.Users.FirstAsync(u => u.Id == UserId(principal));
@@ -61,7 +63,9 @@ public static class ProfileEndpoints
                 return Results.BadRequest();
 
             user.PasswordHash = hasher.HashPassword(user, body.New);
+            user.SecurityStamp = User.NewSecurityStamp(); // ends the user's other sessions
             await db.SaveChangesAsync();
+            await AuthEndpoints.SignInAsync(http, user); // this session continues with the new stamp
             return Results.NoContent();
         });
 
@@ -108,10 +112,13 @@ public static class ProfileEndpoints
         + "Ustaw ATO_PUBLIC_URL na adres https biura (http jest akceptowalne tylko dla localhost).";
 
     // Cleartext is fine only for loopback (local dev); any other non-https host would expose the Bearer key.
+    /// <summary>Hosts the hook scripts accept over plain http (same list as in ato-hook.ps1 / ato-hook.sh).</summary>
+    private static readonly string[] PlainHttpHosts = ["localhost", "127.0.0.1", "[::1]"];
+
     private static bool IsInsecureRemote(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && uri.Scheme != Uri.UriSchemeHttps
-        && !uri.IsLoopback;
+        && !PlainHttpHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
 
     private static string[] Instructions(string os, string scriptUrl, bool publicUrlConfigured, bool insecure)
     {

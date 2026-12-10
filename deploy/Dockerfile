@@ -6,6 +6,9 @@ WORKDIR /repo/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 COPY frontend/ ./
+# Footer version (e.g. 2026.12.10-1432); empty → computed from the build time (Europe/Warsaw).
+ARG BUILD_VERSION=
+ENV BUILD_VERSION=$BUILD_VERSION
 RUN mkdir -p /repo/src/Toper.AgentTeamOffice.Web && npm run build
 
 # 2. Backend publish (includes wwwroot and hooks/ via the csproj)

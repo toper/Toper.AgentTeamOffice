@@ -186,6 +186,12 @@ export class OfficeScene {
     this.rebuild()
   }
 
+  /** Canvas background for the app theme (the room keeps its colours; plates follow CSS variables). */
+  setTheme(theme: 'light' | 'dark') {
+    this.scene.background = new Color(theme === 'dark' ? PALETTE.backgroundDark : PALETTE.background)
+    this.invalidate()
+  }
+
   /** Who sits at which desk (desk number → user); desks not in the map are free. One sync for all. */
   setDeskOwners(owners: ReadonlyMap<number, UserView>) {
     this.owners.clear()
@@ -429,7 +435,8 @@ export class OfficeScene {
       this.renderer.render(this.scene, this.camera)
       this.labelRenderer.render(this.scene, this.camera)
     }
-    if (animating || this.dirty) this.frame = requestAnimationFrame(this.loop)
+    // A tick may have invalidated (and so already scheduled the next frame): never run two loops.
+    if ((animating || this.dirty) && !this.frame) this.frame = requestAnimationFrame(this.loop)
   }
 
   private readonly onVisibilityChange = () => {

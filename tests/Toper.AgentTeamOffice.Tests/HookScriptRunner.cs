@@ -71,7 +71,7 @@ internal static class HookScriptRunner
         if (prependPath is not null)
             psi.Environment["PATH"] = prependPath + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
 
-        foreach (var name in new[] { "ATO_URL", "ATO_KEY", "ATO_DRY_RUN" }) psi.Environment.Remove(name);
+        foreach (var name in new[] { "ATO_URL", "ATO_KEY", "ATO_DRY_RUN", "ATO_SEND_TITLE" }) psi.Environment.Remove(name);
         if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
 
         var sw = Stopwatch.StartNew();

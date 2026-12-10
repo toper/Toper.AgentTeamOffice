@@ -99,6 +99,23 @@ describe('connectOffice', () => {
     expect(hub.start).toHaveBeenCalledTimes(1)
   })
 
+  it('stop_during_start_does_not_report_loss', async () => {
+    let rejectStart!: (e: Error) => void
+    hub.start.mockImplementation(() => new Promise<void>((_, reject) => (rejectStart = reject)))
+    const store = useOfficeStore()
+    const onLost = vi.fn()
+    const conn = connectOffice(store, onLost)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(store.connection).toBe('connecting')
+
+    await conn.stop()
+    rejectStart(new Error('The connection was stopped during negotiation.'))
+    await vi.advanceTimersByTimeAsync(60000)
+    expect(onLost).not.toHaveBeenCalled()
+    expect(store.connection).not.toBe('offline')
+    expect(hub.start).toHaveBeenCalledTimes(1)
+  })
+
   it('failing_onLost_does_not_break_retrying', async () => {
     hub.start.mockRejectedValueOnce(new Error('x')).mockResolvedValue()
     const store = useOfficeStore()

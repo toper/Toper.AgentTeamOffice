@@ -73,4 +73,18 @@ public class EventSanitizerTests
     {
         Assert.Null(EventSanitizer.Sanitize(Dto(session: session) with { AgentId = agentId }));
     }
+
+    [Theory]
+    [InlineData(@"C:\Projekty\tajne\api\", "api")]
+    [InlineData("/home/ala/tajne/proj", "proj")]
+    [InlineData("/home/ala/proj//", "proj")]
+    [InlineData("proj", "proj")]
+    [InlineData(@"\\/", null)]
+    public void Folder_is_reduced_to_the_last_path_segment(string folder, string? expected)
+    {
+        var e = EventSanitizer.Sanitize(Dto(folder: folder));
+
+        Assert.NotNull(e);
+        Assert.Equal(expected, e.Folder);
+    }
 }

@@ -34,7 +34,10 @@ async function submit() {
 <template>
   <main class="login">
     <form @submit.prevent="submit">
-      <h1>Biuro agentów</h1>
+      <div class="head">
+        <h1>Biuro agentów</h1>
+        <p class="muted">Zaloguj się, aby zobaczyć, nad czym pracuje zespół.</p>
+      </div>
       <label>
         Login
         <input v-model="login" autocomplete="username" required autofocus />
@@ -54,26 +57,43 @@ async function submit() {
   display: grid;
   place-items: center;
   min-height: 100vh;
+  padding: 1.5rem;
+  box-sizing: border-box;
 }
 form {
   display: grid;
-  gap: 0.75rem;
-  width: 18rem;
+  gap: 1rem;
+  width: min(22rem, 100%);
   padding: 2rem;
-  background: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
+  box-sizing: border-box;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-raised);
 }
-h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.4rem;
+.head h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+.head p {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
 }
 label {
   display: grid;
-  gap: 0.25rem;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text-2);
+}
+input {
+  font-weight: 400;
+}
+button {
+  min-height: 40px;
+  margin-top: 0.25rem;
 }
 .error {
   margin: 0;
-  color: #b3261e;
 }
 </style>

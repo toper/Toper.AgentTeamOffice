@@ -1,4 +1,4 @@
-import { AnimationClip, AnimationMixer, Group, SkinnedMesh, type Bone, type Material, type Object3D, type Quaternion, type Vector3 } from 'three'
+import { AnimationClip, AnimationMixer, Group, Quaternion, SkinnedMesh, Vector3, type Bone, type Material, type Object3D } from 'three'
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { ActorState } from '../api/types'
 import { BROWSE_CYCLE, BROWSE_STEP_SECONDS, clipLayers, poseFor, resolveClip, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
@@ -7,6 +7,7 @@ import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
 import { createLabel, createPlate } from './labels'
 import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
 import { planRoute, type ShelfSpots } from './paths'
+import { approachRelax, relaxOffsets, type RelaxOffsets } from './relaxPose'
 import { StateSmoother } from './stateSmoother'
 import type { ShirtTints } from './tint'
 
@@ -26,7 +27,7 @@ const MAX_WALK_SECONDS = 4
 const RUN_ABOVE = 3.6
 /** How fast characters turn to the direction they want to face (exponential rate, 1/s). */
 const TURN_RATE = 12
-/** Leaning back on the chair (thinking, idle): body pitch around the hips. */
+/** Leaning back on the chair (thinking): body pitch around the hips. */
 const LEAN_BACK = -0.16
 /** Top of the head of a seated character, as a fraction of the standing height above the seat. */
 const SEATED_HEAD = 0.62
@@ -64,6 +65,22 @@ function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
     byKey.set(key, (filtered = new AnimationClip(`${clip.name}|${key}`, clip.duration, tracks)))
   }
   return filtered
+}
+
+const X_AXIS = new Vector3(1, 0, 0)
+const Z_AXIS = new Vector3(0, 0, 1)
+const bend = new Quaternion()
+const tilt = new Quaternion()
+
+/** Arms the relaxed pose bends; +1/-1 mirrors the turn (the left arm sticks out along +x). */
+const BENT_ARMS = { 'arm-left': 1, 'arm-right': -1 } as const
+type BentArm = keyof typeof BENT_ARMS
+
+interface Arm {
+  bone: Bone
+  mirror: 1 | -1
+  /** Rotation of the 'sit' clip (the base of the bend). */
+  sit: Quaternion
 }
 
 /** Instance numbers: a re-appearing id gets a new instance while the old one still walks out. */
@@ -116,6 +133,12 @@ export class Character {
   private bubble?: CSS2DObject
   private bubbleText: Pose['bubble'] = null
   private tintKey = ''
+  /** Leaning back with the hands behind the head: 0 sitting normally … 1 fully (blended in and out). */
+  private relax = 0
+  private relaxPose: RelaxOffsets = relaxOffsets(0)
+  private arms: Arm[] = []
+  private armsBent = false
+  private head?: Bone
 
   constructor(ctx: CharacterContext, plan: CharacterPlan) {
     this.ctx = ctx
@@ -154,7 +177,7 @@ export class Character {
   }
 
   get moving(): boolean {
-    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01
+    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01 || (this.relax > 0 && this.relax < 1)
   }
 
   /** Appears where it belongs (at page load, after a layout change). */
@@ -206,6 +229,7 @@ export class Character {
     this.root.rotation.y = this.yaw
     this.animate(dt)
     this.mixer?.update(dt)
+    this.bendRelax()
   }
 
   dispose(): void {
@@ -320,8 +344,19 @@ export class Character {
       if ((o as Bone).isBone) {
         const bone = o as Bone
         this.rest.push({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone(), scale: bone.scale.clone() })
+        if (bone.name === 'head') this.head = bone
       }
     })
+    // The mixer does not rewrite constant tracks (sit's arms) every frame, so the bend is set from
+    // the clip's values rather than added to what the bones hold.
+    const sit = template.animations.find(c => c.name === 'sit')
+    this.arms = []
+    for (const r of this.rest) {
+      if (!(r.bone.name in BENT_ARMS)) continue
+      const track = sit?.tracks.find(t => t.name === `${r.bone.name}.quaternion`)
+      const base = track ? new Quaternion().fromArray(track.values, 0) : r.quaternion.clone()
+      this.arms.push({ bone: r.bone, mirror: BENT_ARMS[r.bone.name as BentArm], sit: base })
+    }
     this.mixer = new AnimationMixer(this.model)
     this.tintKey = ''
     this.applyTint()
@@ -365,8 +400,12 @@ export class Character {
       layers = [{ clip: BROWSE_CYCLE[this.browseStep] }]
     }
 
-    this.body.position.y = posture === 'seated' ? SIT_HEIGHT : 0
-    this.body.rotation.x = posture === 'seated' && anim === 'leanBack' ? LEAN_BACK : 0
+    const seated = posture === 'seated'
+    // Into the relaxed pose and out of it gradually while seated; standing up drops it at once.
+    this.relax = seated ? approachRelax(this.relax, anim === 'relax' ? 1 : 0, dt) : 0
+    this.relaxPose = relaxOffsets(this.relax)
+    this.body.position.y = seated ? SIT_HEIGHT : 0
+    this.body.rotation.x = (seated && anim === 'leanBack' ? LEAN_BACK : 0) + this.relaxPose.lean
     this.placeLabels(posture)
 
     const key = JSON.stringify(layers)
@@ -393,6 +432,25 @@ export class Character {
       const clip = clips.find(c => c.name === name)!
       mixer.clipAction(layerClip(clip, name === layer.clip ? layer : { clip: name })).reset().play()
     }
+  }
+
+  /** Bends the clip's pose (after the mixer wrote it): hands behind the head, head tipped back. */
+  private bendRelax() {
+    const { headTilt, armRaise, armBack } = this.relaxPose
+    if (armRaise === 0) {
+      // Back to plain sitting (standing up re-plays the clips, which set the arms themselves).
+      if (this.armsBent && this.posture() === 'seated') for (const arm of this.arms) arm.bone.quaternion.copy(arm.sit)
+      this.armsBent = false
+      return
+    }
+    for (const arm of this.arms) {
+      // Arms swing up over the shoulders towards the head, then back behind it.
+      bend.setFromAxisAngle(Z_AXIS, arm.mirror * armRaise)
+      arm.bone.quaternion.copy(arm.sit).multiply(bend).premultiply(tilt.setFromAxisAngle(X_AXIS, armBack))
+    }
+    this.armsBent = true
+    // The head is rewritten by the idle clip every frame, so the tilt is added to it.
+    if (this.head) this.head.quaternion.multiply(bend.setFromAxisAngle(X_AXIS, headTilt))
   }
 
   // --- labels -----------------------------------------------------------------------------------
