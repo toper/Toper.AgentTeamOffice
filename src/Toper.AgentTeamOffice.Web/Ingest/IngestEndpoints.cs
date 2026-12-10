@@ -16,7 +16,7 @@ public static class IngestEndpoints
     public static IEndpointRouteBuilder MapIngestEndpoints(this IEndpointRouteBuilder app)
     {
         // Only one rate-limiting policy can be attached to an endpoint, so "ingest" (token bucket per key
-        // prefix) is attached here, while the "ingest-unauth" limit (30 failed auths / min / IP) is enforced
+        // prefix) is attached here, while the failed-auth limit (30 failed auths / min / IP) is enforced
         // in the handler: every 401 consumes a FailedAuthLimiter permit and answers 429 once exhausted.
         app.MapPost("/api/v1/events", HandleAsync)
             .AllowAnonymous()
