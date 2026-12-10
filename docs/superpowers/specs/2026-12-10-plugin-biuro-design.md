@@ -140,7 +140,7 @@ na scenie) i trafia na listę w panelu admina („bez biurka”). Admin nadal pr
 
 **README aplikacji.** Opis trzech nowych zmiennych i sposobu instalacji przez plugin (bez adresów i nazw firmowych).
 
-### 2. Plugin `biuro` (repozytorium firmowego repozytorium pluginów)
+### 2. Plugin `biuro` (firmowe repozytorium pluginów)
 
 ```
 plugins/biuro/
@@ -189,7 +189,7 @@ plugins/biuro/
 - **Synchronizacja skryptów:** w repozytorium aplikacji skrypt (np. `tools/Sync-PluginHooks.ps1`), który kopiuje
   `hooks/ato-hook.*` do wskazanego klonu firmowego repozytorium pluginów i przypomina o podbiciu wersji. Logika rejestracji żyje
   w skryptach aplikacji (aktywna tylko, gdy ustawiono zmienne pluginu), żeby kopia była 1:1.
-- README repozytorium firmowego repozytorium pluginów: sekcja o pluginie `biuro` (instalacja, imię, `/biuro:otworz`, co jest
+- README firmowego repozytorium pluginów: sekcja o pluginie `biuro` (instalacja, imię, `/biuro:otworz`, co jest
   wysyłane, jak wyłączyć tytuł, jak odinstalować).
 
 ### 3. Wdrożenie
@@ -204,7 +204,7 @@ ten sam kod w `config.json` pluginu. Kolejność: najpierw serwer, potem PR z pl
   (konto z pluginu, kolizje, konto z hasłem → 403/409), linku dla konta z hasłem (odmowa), linku (jednorazowość, wygaśnięcie, fragment), viewera
   (logowanie, 403 poza biurem, zmiana konfiguracji unieważnia sesję).
 - Skrypty: testy rejestracji przy SessionStart, ponownej rejestracji po 401, braku sieci (kod 0, ≤5 s), zmiany imienia.
-- Plugin: `tests/Invoke-AllTests.ps1` w firmowego repozytorium pluginów przechodzi; próba `claude --plugin-dir ./plugins/biuro`
+- Plugin: `tests/Invoke-AllTests.ps1` w firmowym repozytorium pluginów przechodzi; próba `claude --plugin-dir ./plugins/biuro`
   na prawdziwym Claude Code przeciw wdrożonemu serwerowi (rejestracja, zdarzenia, `/biuro:otworz`).
 
 ## Zostawione budującemu
