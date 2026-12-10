@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Toper.AgentTeamOffice.Web;
 using Toper.AgentTeamOffice.Web.Admin;
@@ -45,7 +46,10 @@ var hasSpa = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exist
 if (hasSpa)
 {
     app.UseDefaultFiles();
-    app.UseStaticFiles();
+    // 3D models of the office scene (.glb) are not in the default content type map.
+    var contentTypes = new FileExtensionContentTypeProvider();
+    contentTypes.Mappings[".glb"] = "model/gltf-binary";
+    app.UseStaticFiles(new StaticFileOptions { ContentTypeProvider = contentTypes });
 }
 
 app.UseLoginRateLimitKey();

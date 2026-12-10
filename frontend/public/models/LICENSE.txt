@@ -1,0 +1,10 @@
+3D models in this folder
+
+Created/distributed by Kenney (https://www.kenney.nl)
+License: Creative Commons Zero, CC0 (http://creativecommons.org/publicdomain/zero/1.0/)
+
+Packs:
+- Furniture Kit (2.0)   -> furniture/*.glb
+- Mini Characters (2.0) -> characters/*.glb, characters/Textures/colormap.png
+
+The files are unmodified copies of the originals.
