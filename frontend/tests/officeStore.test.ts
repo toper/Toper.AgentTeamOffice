@@ -1,0 +1,144 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+import { useOfficeStore } from '../src/stores/office'
+import { session, subagent, user } from './fixtures'
+
+const T1 = '2026-12-10T10:00:00+00:00'
+const T2 = '2026-12-10T10:05:00+00:00'
+
+describe('useOfficeStore', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  function seeded() {
+    const store = useOfficeStore()
+    store.applySnapshot({
+      deskCount: 12,
+      users: [user(1), user(2)],
+      sessions: [session('1:a', 1, T1), session('2:b', 2, T1)],
+      subagents: [subagent('1:a:x', '1:a', 1, T1)],
+    })
+    return store
+  }
+
+  it('applySnapshot_replaces_state', () => {
+    const store = seeded()
+    store.applySnapshot({ deskCount: 6, users: [user(3)], sessions: [session('3:c', 3, T2)], subagents: [] })
+
+    expect(store.deskCount).toBe(6)
+    expect([...store.users.keys()]).toEqual([3])
+    expect([...store.sessions.keys()]).toEqual(['3:c'])
+    expect(store.subagents.size).toBe(0)
+  })
+
+  it('sessionUpdated_upserts', () => {
+    const store = seeded()
+    store.applyDelta('sessionUpdated', session('1:a', 1, T2, { state: 'waiting' }))
+    store.applyDelta('sessionUpdated', session('1:new', 1, T2))
+
+    expect(store.sessions.get('1:a')?.state).toBe('waiting')
+    expect(store.sessions.has('1:new')).toBe(true)
+    expect(store.sessions.size).toBe(3)
+  })
+
+  it('sessionRemoved_removes', () => {
+    const store = seeded()
+    store.applyDelta('sessionRemoved', { key: '1:a' })
+
+    expect(store.sessions.has('1:a')).toBe(false)
+    expect(store.subagents.has('1:a:x')).toBe(false)
+    expect(store.sessions.has('2:b')).toBe(true)
+  })
+
+  it('subagent_deltas_upsert_and_remove', () => {
+    const store = seeded()
+    store.applyDelta('subagentUpdated', subagent('1:a:y', '1:a', 1, T2))
+    store.applyDelta('subagentRemoved', { key: '1:a:x' })
+
+    expect([...store.subagents.keys()]).toEqual(['1:a:y'])
+  })
+
+  it('userUpdated_upserts', () => {
+    const store = seeded()
+    store.applyDelta('userUpdated', user(1, { displayName: 'Ania', desk: 7 }))
+    store.applyDelta('userUpdated', user(9))
+
+    expect(store.users.get(1)?.displayName).toBe('Ania')
+    expect(store.users.get(1)?.desk).toBe(7)
+    expect(store.users.has(9)).toBe(true)
+  })
+
+  it('userRemoved_removes_users_sessions_and_subagents', () => {
+    const store = seeded()
+    store.applyDelta('userRemoved', { userId: 1 })
+
+    expect(store.users.has(1)).toBe(false)
+    expect([...store.sessions.keys()]).toEqual(['2:b'])
+    expect(store.subagents.size).toBe(0)
+  })
+
+  it('counts', () => {
+    const store = seeded()
+    store.applyDelta('userUpdated', user(3)) // no sessions: not counted as a person
+    store.applyDelta('sessionUpdated', session('1:b', 1, T2))
+    store.applyDelta('subagentUpdated', subagent('2:b:x', '2:b', 2, T2))
+
+    expect(store.counts).toEqual({ people: 2, sessions: 3, subagents: 2 })
+  })
+
+  it('orphan_subagent_is_kept_and_attached_when_session_arrives', () => {
+    const store = seeded()
+    store.applyDelta('subagentUpdated', subagent('2:late:x', '2:late', 2, T2))
+
+    expect(store.subagents.has('2:late:x')).toBe(true)
+    expect(store.counts.subagents).toBe(1) // orphan not counted yet
+
+    store.applyDelta('sessionUpdated', session('2:late', 2, T2))
+
+    expect(store.counts.subagents).toBe(2)
+  })
+
+  it('deltas_for_unknown_users_are_ignored', () => {
+    const store = seeded()
+    expect(() => {
+      store.applyDelta('sessionUpdated', session('99:a', 99, T2))
+      store.applyDelta('subagentUpdated', subagent('99:a:x', '99:a', 99, T2))
+      store.applyDelta('userRemoved', { userId: 99 })
+      store.applyDelta('sessionRemoved', { key: 'nope' })
+      store.applyDelta('subagentRemoved', { key: 'nope' })
+    }).not.toThrow()
+
+    expect(store.sessions.has('99:a')).toBe(false)
+    expect(store.subagents.has('99:a:x')).toBe(false)
+    expect(store.counts).toEqual({ people: 2, sessions: 2, subagents: 1 })
+  })
+
+  it('malformed_and_unknown_deltas_are_ignored', () => {
+    const store = seeded()
+    expect(() => {
+      store.applyDelta('sessionUpdated', null)
+      store.applyDelta('userRemoved', 'x')
+      store.applyDelta('somethingElse', { key: '1:a' })
+    }).not.toThrow()
+
+    expect(store.counts).toEqual({ people: 2, sessions: 2, subagents: 1 })
+  })
+
+  it('applying_the_same_delta_twice_is_idempotent', () => {
+    const store = seeded()
+    const deltas: [string, unknown][] = [
+      ['userUpdated', user(3)],
+      ['sessionUpdated', session('3:a', 3, T2)],
+      ['subagentUpdated', subagent('3:a:x', '3:a', 3, T2)],
+      ['subagentRemoved', { key: '1:a:x' }],
+      ['sessionRemoved', { key: '2:b' }],
+      ['userRemoved', { userId: 2 }],
+    ]
+    for (const [kind, payload] of deltas) store.applyDelta(kind, payload)
+    const once = JSON.stringify([[...store.users], [...store.sessions], [...store.subagents]])
+
+    for (const [kind, payload] of deltas) store.applyDelta(kind, payload)
+    const twice = JSON.stringify([[...store.users], [...store.sessions], [...store.subagents]])
+
+    expect(twice).toBe(once)
+  })
+})
