@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import type { HubConnection } from '@microsoft/signalr'
-import { connectOffice } from '../api/officeHub'
+import { connectOffice, type OfficeConnection } from '../api/officeHub'
 import type { ActorState, SessionView } from '../api/types'
 import { buildDeskModel } from '../office/deskModel'
+import { redirectToLoginIfLoggedOut } from '../sessionLost'
 import { useAuthStore } from '../stores/auth'
 import { useOfficeStore } from '../stores/office'
 
@@ -33,12 +33,17 @@ const desks = computed(() =>
 
 const task = (s: SessionView) => [s.folder, s.branch].filter(Boolean).join(' · ') || s.sessionId
 
-let connection: HubConnection | undefined
-onMounted(() => (connection = connectOffice(office)))
+let connection: OfficeConnection | undefined
+onMounted(() => (connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router))))
 onUnmounted(() => void connection?.stop())
 
 async function logout() {
-  await auth.logout()
+  void connection?.stop()
+  try {
+    await auth.logout()
+  } catch {
+    // The session is cleared client-side anyway; the server cookie simply expires on its own.
+  }
   await router.replace('/login')
 }
 </script>

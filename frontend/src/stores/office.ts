@@ -33,6 +33,12 @@ export const useOfficeStore = defineStore('office', () => {
     subagents.value = new Map(s.subagents.map(x => [x.key, x]))
   }
 
+  /** Back to the initial empty state (on logout). */
+  function reset() {
+    applySnapshot({ deskCount: 0, users: [], sessions: [], subagents: [] })
+    connection.value = 'connecting'
+  }
+
   const handlers: { [K in keyof OfficeDeltas]: (p: OfficeDeltas[K]) => void } = {
     sessionUpdated(p) {
       if (users.value.has(p.userId)) sessions.value.set(p.key, p)
@@ -62,5 +68,5 @@ export const useOfficeStore = defineStore('office', () => {
     ;(handlers[kind as keyof OfficeDeltas] as (p: unknown) => void)(payload)
   }
 
-  return { deskCount, users, sessions, subagents, connection, counts, applySnapshot, applyDelta }
+  return { deskCount, users, sessions, subagents, connection, counts, applySnapshot, applyDelta, reset }
 })
