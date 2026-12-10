@@ -17,6 +17,11 @@ export interface DeskSlot {
   /** Where the chair stands (the main character sits here). */
   seat: Point
   /**
+   * Where a character in the 'sit' pose goes so its hips rest on the chair cushion: the seat moved
+   * SIT_FORWARD towards the desk, at height SIT_HEIGHT.
+   */
+  sitPosition: Point
+  /**
    * Two spots at the ends of a semicircle around the seat (beside the chair) for the user's other
    * sessions, facing the seat.
    */
@@ -61,20 +66,35 @@ export interface OfficeLayout {
   kitchen: KitchenArea
 }
 
-/** Desks stand in two islands running front to back (along z); each island is a line of pairs. */
-export const ISLANDS = 2
-/** Desk top size (Kenney desk at scene scale): DESK_DEPTH across the island, DESK_PITCH along it. */
+/** Up to this many desks stand in two islands; more get a third (keeps the room from getting too deep). */
+const TWO_ISLANDS_MAX_DESKS = 12
+/** Desk top size (Kenney desk at scene scale): DESK_DEPTH across the island. */
 export const DESK_DEPTH = 1.12
-export const DESK_PITCH = 3.2
-/** Radius of the semicircle of helper/subagent spots around the seat. */
-export const ARC_RADIUS = 1.3
-/** Room a standing character needs around its spot. */
-export const CHARACTER_RADIUS = 0.3
+/** Characters are drawn at this fraction of the model scale (MODEL_SCALE in assets.ts). */
+export const CHARACTER_SCALE = 0.85
+/**
+ * Room a standing character takes, as a circle: a Kenney mini character at CHARACTER_SCALE is
+ * ~1.3 wide (arms, big head) and ~0.8 deep.
+ */
+export const CHARACTER_RADIUS = 0.65
+/** Seated pose ('sit' clip) on the Kenney office chair, found empirically. */
+export const SIT_HEIGHT = 0.55
+export const SIT_FORWARD = 0.12
+/** Distance of the chair from the desk centre: the chair (~0.63 deep) stands clear of the desk edge. */
+export const SEAT_DISTANCE = 1.2
+/**
+ * Radius of the semicircle of helper/subagent spots around the seat: six characters 36° apart
+ * need a chord of at least 2 * CHARACTER_RADIUS (2R sin 18° >= 1.3).
+ */
+export const ARC_RADIUS = 2.15
+/** Pair spacing along an island: two neighbouring semicircles (R + character) side by side, plus a gap. */
+export const DESK_PITCH = 2 * (ARC_RADIUS + CHARACTER_RADIUS) + 0.2
 /**
  * Half-width of an island's occupied strip, from its centre line: half a desk plus the seat and the
- * semicircle behind it (local z up to SEAT + ARC_RADIUS + CHARACTER_RADIUS).
+ * semicircle behind it.
  */
-const ISLAND_HALF = 3.4
+// Rounded up to 0.1 so room sizes stay round numbers (4.6).
+const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS * Math.cos(Math.PI / 10) + CHARACTER_RADIUS) * 10) / 10
 /** Free aisle between the strips of the two islands. */
 const WALKWAY = 2
 /** Wide enough for low bookcases under the windows plus a walkway in front of them. */
@@ -89,14 +109,13 @@ const SHELF_INSET = 0.3
 const KITCHEN_WIDTH = 3.4
 
 // Offsets in the desk's frame: +z is behind the seated person, away from the desk and its partner.
-// The chair (~0.9 deep) is pulled out clear of the desk's front edge (DESK_DEPTH / 2).
-const SEAT: Point = [0, 1.2]
+const SEAT: Point = [0, SEAT_DISTANCE]
 /**
- * Spot angles on the semicircle, from straight behind the seat (0) towards the sides; spans 150°.
- * The outer two are the helpers (beside the chair), the inner four the subagents.
+ * Spot angles on the semicircle, from straight behind the seat (0) to beside it (±90°): a 180° arc,
+ * 36° apart. The outer two are the helpers (beside the chair), the inner four the subagents.
  */
-const HELPER_ANGLES = [-75, 75]
-const SUBAGENT_ANGLES = [-45, -15, 15, 45]
+const HELPER_ANGLES = [-90, 90]
+const SUBAGENT_ANGLES = [-54, -18, 18, 54]
 
 // Shelf frame: x along the wall, z forward (away from the bookcases).
 const SHELF_STAND: Point[] = [
@@ -141,33 +160,35 @@ function desk(index: number, position: Point, facing: number): DeskSlot {
     position,
     facing,
     seat,
+    sitPosition: place(position, [0, SEAT_DISTANCE - SIT_FORWARD], facing),
     helperSpots: HELPER_ANGLES.map(onArc),
     subagentSpots: SUBAGENT_ANGLES.map(onArc),
   }
 }
 
 /**
- * Pure office plan. Desks form two islands of back-to-back pairs (monitors facing each other across
- * the join, chairs on the outer sides), running from the back wall towards the front. Desks are
- * split evenly (island 1 gets the odd one) and numbered island by island, pair by pair, west seat
- * first. The islands only grow longer, so the room grows in depth; up to 20 desks that stays
- * reasonable (5 pairs, ~21 units deep, about as deep as the room is wide), so no third island is added.
+ * Pure office plan. Desks form islands of back-to-back pairs (monitors facing each other across the
+ * join, chairs on the outer sides), running from the back wall towards the front: two islands up to
+ * 12 desks, three above (so 20 desks stay at 4 pairs per island instead of a very deep room). Desks
+ * are split evenly (the first islands get the extra ones) and numbered island by island, pair by
+ * pair, west seat first. Each seat has a semicircle of six spots behind it for helpers and subagents.
  * Around them: a library of bookcases along the back wall (-z) and under the windows of the left
  * wall (-x); the door on the front (+z) edge; a coffee corner in the front-right corner.
  */
 export function computeLayout(deskCount: number): OfficeLayout {
   const count = Math.max(0, Math.floor(deskCount))
-  const perIsland = [Math.ceil(count / 2), Math.floor(count / 2)]
+  const islands = count > TWO_ISLANDS_MAX_DESKS ? 3 : 2
+  const perIsland = Array.from({ length: islands }, (_, i) => Math.floor(count / islands) + (i < count % islands ? 1 : 0))
   const pairs = Math.max(1, Math.ceil(perIsland[0] / 2))
   const islandLength = pairs * DESK_PITCH
-  const width = 2 * SIDE_MARGIN + ISLANDS * 2 * ISLAND_HALF + (ISLANDS - 1) * WALKWAY
+  const width = 2 * SIDE_MARGIN + islands * 2 * ISLAND_HALF + (islands - 1) * WALKWAY
   const depth = LIBRARY_DEPTH + islandLength + FRONT_DEPTH
   const back = -depth / 2
   const islandStart = back + LIBRARY_DEPTH
 
   const desks: DeskSlot[] = []
   perIsland.forEach((n, island) => {
-    const centre = (island - (ISLANDS - 1) / 2) * (2 * ISLAND_HALF + WALKWAY)
+    const centre = (island - (islands - 1) / 2) * (2 * ISLAND_HALF + WALKWAY)
     for (let j = 0; j < n; j++) {
       const z = round(islandStart + (Math.floor(j / 2) + 0.5) * DESK_PITCH)
       // West desk: person faces east (+x), towards the join; east desk faces west.

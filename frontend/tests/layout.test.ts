@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   ARC_RADIUS,
+  CHARACTER_SCALE,
+  SEAT_DISTANCE,
+  SIT_FORWARD,
   CHARACTER_RADIUS,
   computeLayout,
   DESK_DEPTH,
@@ -43,8 +46,9 @@ function box(origin: Point, facing: number, along: [number, number], fwd: [numbe
 }
 /** All spots of a desk (helpers and subagents). */
 const spots = (d: DeskSlot) => [...d.helperSpots, ...d.subagentSpots]
-/** Desk top plus the chair and the semicircle of spots behind the seated person (2.8 back). */
-const deskArea = (d: DeskSlot) => box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-2.8, DESK_DEPTH / 2])
+/** Desk top plus the chair and the semicircle of spots behind the seated person. */
+const deskArea = (d: DeskSlot) =>
+  box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-(SEAT_DISTANCE + ARC_RADIUS + CHARACTER_RADIUS), DESK_DEPTH / 2])
 /** Bookcases (0.5 deep) plus the browsing area in front. */
 const shelfArea = (s: ShelfSlot) => box(s.position, s.facing, [-s.width / 2, s.width / 2], [-0.3, 1.3])
 /** The way in through the door. */
@@ -71,8 +75,16 @@ describe('computeLayout', () => {
   it('desks_pair_up_back_to_back', () => {
     for (let n = 0; n <= 20; n++) {
       const { desks } = computeLayout(n)
-      const islands = [desks.slice(0, Math.ceil(n / 2)), desks.slice(Math.ceil(n / 2))]
-      for (const island of islands)
+      // Island = desks sharing a centre line (the join of each pair), in index order.
+      const byCentre = new Map<number, DeskSlot[]>()
+      for (const d of desks) {
+        const centre = Math.round((d.position[0] + (Math.sin(d.facing) * DESK_DEPTH) / 2) * 1000)
+        byCentre.set(centre, [...(byCentre.get(centre) ?? []), d])
+      }
+      const islands = [...byCentre.values()]
+      for (const island of islands) {
+        // Numbered island by island: consecutive indices.
+        expect(island.map(d => d.index)).toEqual(island.map((_, k) => island[0].index + k))
         for (let j = 0; j + 1 < island.length; j += 2) {
           const [a, b] = [island[j], island[j + 1]]
           // Facing each other across the join, with the back edges meeting.
@@ -80,8 +92,11 @@ describe('computeLayout', () => {
           expect(dist(a.position, b.position)).toBeCloseTo(DESK_DEPTH, 6)
           expect(ahead(a, b.position)).toBeCloseTo(DESK_DEPTH, 6)
         }
-      // Two islands, balanced.
-      expect(Math.abs(islands[0].length - islands[1].length)).toBeLessThanOrEqual(1)
+      }
+      // Two islands up to 12 desks, three above; balanced.
+      if (n > 1) expect(islands).toHaveLength(n > 12 ? 3 : 2)
+      const sizes = islands.map(i => i.length)
+      if (sizes.length) expect(Math.max(...sizes) - Math.min(...sizes)).toBeLessThanOrEqual(1)
     }
   })
 
@@ -90,7 +105,8 @@ describe('computeLayout', () => {
       for (const d of computeLayout(n).desks) {
         // The chair (~0.45 half-depth) stands clear of the desk's front edge.
         expect(ahead(d, d.seat)).toBeLessThanOrEqual(-(DESK_DEPTH / 2 + 0.45))
-        for (const s of spots(d)) expect(ahead(d, s.position)).toBeLessThan(ahead(d, d.seat))
+        // Beside (helpers, ±90°) or behind the chair, never towards the desk.
+        for (const s of spots(d)) expect(ahead(d, s.position)).toBeLessThanOrEqual(ahead(d, d.seat) + 1e-6)
       }
   })
 
@@ -103,13 +119,20 @@ describe('computeLayout', () => {
         const to = [(d.seat[0] - s.position[0]) / ARC_RADIUS, (d.seat[1] - s.position[1]) / ARC_RADIUS]
         expect(fx * to[0] + fz * to[1]).toBeGreaterThan(0.99)
       }
-      // The arc spans at least 150°: the helpers sit at its two ends, beside the chair.
+      // The arc spans 180°: the helpers sit at its two ends, beside the chair.
       const [h1, h2] = d.helperSpots.map(s => s.position)
-      const angle = Math.acos(
-        ((h1[0] - d.seat[0]) * (h2[0] - d.seat[0]) + (h1[1] - d.seat[1]) * (h2[1] - d.seat[1])) / ARC_RADIUS ** 2,
-      )
-      expect((angle * 180) / Math.PI).toBeGreaterThanOrEqual(149)
+      const cos = ((h1[0] - d.seat[0]) * (h2[0] - d.seat[0]) + (h1[1] - d.seat[1]) * (h2[1] - d.seat[1])) / ARC_RADIUS ** 2
+      const angle = Math.acos(Math.max(-1, Math.min(1, cos)))
+      expect((angle * 180) / Math.PI).toBeGreaterThanOrEqual(179)
     }
+  })
+
+  it('sit_position_is_on_the_chair_towards_the_desk', () => {
+    for (const d of computeLayout(12).desks) {
+      expect(dist(d.sitPosition, d.seat)).toBeCloseTo(SIT_FORWARD, 3)
+      expect(ahead(d, d.sitPosition)).toBeGreaterThan(ahead(d, d.seat))
+    }
+    expect(CHARACTER_SCALE).toBeGreaterThanOrEqual(0.8)
   })
 
   it('characters_on_spots_do_not_collide', () => {
