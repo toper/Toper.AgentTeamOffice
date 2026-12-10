@@ -5,7 +5,9 @@ import type { AdminKey, AdminUser } from '../api/types'
 import {
   deskOptions,
   emptyUserForm,
+  revokeKeyConfirmText,
   userSaveErrors,
+  usersWithoutDesk,
   userToForm,
   validateResetPassword,
   validateUserForm,
@@ -57,6 +59,9 @@ const context = computed<UserFormContext>(() => ({
 }))
 const desks = computed(() => deskOptions(deskCount.value, users.value, editor.value?.id ?? null))
 const isSelf = computed(() => editor.value?.id != null && editor.value.id === auth.me?.id)
+/** Plugin accounts have no password and can never be admins. */
+const editingPluginAccount = computed(() => users.value.find(u => u.id === editor.value?.id)?.isPluginAccount ?? false)
+const deskless = computed(() => usersWithoutDesk(users.value))
 
 function startCreate() {
   editor.value = { mode: 'create', id: null, form: emptyUserForm() }
@@ -112,7 +117,7 @@ async function submitReset() {
 
 // ---- keys ----
 async function revoke(k: AdminKey) {
-  if (!confirm(`Unieważnić klucz „${k.name}” użytkownika ${k.userDisplayName}?`)) return
+  if (!confirm(revokeKeyConfirmText(k))) return
   revokeError.value = ''
   try {
     await revokeAnyKey(k.id)
@@ -146,7 +151,10 @@ async function revoke(k: AdminKey) {
         <tbody>
           <tr v-for="u in users" :key="u.id">
             <td>{{ u.login }}</td>
-            <td><span class="swatch" :style="{ background: u.color }" /> {{ u.displayName }}</td>
+            <td>
+              <span class="swatch" :style="{ background: u.color }" /> {{ u.displayName }}
+              <span v-if="u.isPluginAccount" class="badge">z pluginu</span>
+            </td>
             <td>
               <template v-if="u.desk !== null">{{ u.desk }}</template>
               <span v-else class="warning">brak – nie pojawi się w biurze</span>
@@ -156,7 +164,9 @@ async function revoke(k: AdminKey) {
             <td>{{ u.keyCount }}</td>
             <td class="buttons">
               <button type="button" @click="startEdit(u)">Edytuj</button>
-              <button type="button" @click="reset = { user: u, password: '', error: '', done: false }">Resetuj hasło</button>
+              <button v-if="!u.isPluginAccount" type="button" @click="reset = { user: u, password: '', error: '', done: false }">
+                Resetuj hasło
+              </button>
             </td>
           </tr>
         </tbody>
@@ -196,7 +206,7 @@ async function revoke(k: AdminKey) {
           <span v-else-if="editor.form.desk === null" class="warning">Bez biurka użytkownik nie pojawi się w biurze.</span>
           <span v-if="errors.desk" class="field-error">{{ errors.desk }}</span>
         </label>
-        <label class="inline">
+        <label v-if="!editingPluginAccount" class="inline">
           <input v-model="editor.form.isAdmin" type="checkbox" :disabled="isSelf" /> Administrator
         </label>
         <span v-if="errors.isAdmin" class="field-error">{{ errors.isAdmin }}</span>
@@ -230,7 +240,19 @@ async function revoke(k: AdminKey) {
     </section>
 
     <section>
+      <h2>Bez biurka</h2>
+      <ul v-if="deskless.length > 0">
+        <li v-for="u in deskless" :key="u.id">
+          {{ u.displayName }} <span class="muted">({{ u.login }})</span>
+          <span v-if="u.isPluginAccount" class="badge">z pluginu</span>
+        </li>
+      </ul>
+      <p v-else class="muted">Wszyscy mają biurka.</p>
+    </section>
+
+    <section>
       <h2>Wszystkie klucze API</h2>
+      <p class="muted">Unieważnienie klucza z pluginu tylko wymusza ponowną rejestrację. Żeby odciąć osobę, zablokuj jej konto.</p>
       <table v-if="keys.length > 0">
         <thead>
           <tr>

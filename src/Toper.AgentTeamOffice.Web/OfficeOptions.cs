@@ -12,6 +12,8 @@ public sealed record OfficeOptions
     public string[] KnownProxies { get; init; } = [];
     public int IngestPerKeyPerSecond { get; init; } = 20;
     public string DataDir { get; init; } = "/data";
+    /// <summary>Team code for plugin enrollment; null = enrollment disabled (POST /api/v1/enroll answers 404).</summary>
+    public string? EnrollCode { get; init; }
 
     public static OfficeOptions FromConfiguration(IConfiguration c, ILogger? logger = null)
     {
@@ -30,6 +32,7 @@ public sealed record OfficeOptions
                 .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
             IngestPerKeyPerSecond = Int("ATO_INGEST_PER_KEY_PER_SECOND", defaults.IngestPerKeyPerSecond),
             DataDir = Blank(c["ATO_DATA_DIR"]) ?? defaults.DataDir,
+            EnrollCode = Blank(c["ATO_ENROLL_CODE"]),
         };
     }
 

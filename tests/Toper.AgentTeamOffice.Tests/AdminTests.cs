@@ -381,6 +381,82 @@ public class AdminTests
         Assert.Equal(HttpStatusCode.NotFound, (await admin.PostAsJsonAsync("/api/admin/users/9999/reset-password", new { password = "NoweHaslo12345" })).StatusCode);
     }
 
+    private static object Rename(string displayName, bool isAdmin = false) =>
+        new { displayName, color = "#112233", desk = (int?)null, isAdmin, isActive = true };
+
+    private static string DisplayNameOf(TestApp app, int id)
+    {
+        using var scope = app.Services.CreateScope();
+        return scope.ServiceProvider.GetRequiredService<Toper.AgentTeamOffice.Web.Data.AppDbContext>().Users.Single(u => u.Id == id).DisplayName;
+    }
+
+    [Fact]
+    public async Task Admin_cannot_make_plugin_account_admin()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await TestUsers.AddPluginUserAsync(app, "anna");
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Rename("anna", isAdmin: true))).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Rename("anna"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_cannot_reset_plugin_account_password()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await TestUsers.AddPluginUserAsync(app, "anna");
+
+        var response = await admin.PostAsJsonAsync($"/api/admin/users/{id}/reset-password", new { password = "NoweHaslo12345" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var scope = app.Services.CreateScope();
+        Assert.Equal("", scope.ServiceProvider.GetRequiredService<Toper.AgentTeamOffice.Web.Data.AppDbContext>().Users.Single(u => u.Id == id).PasswordHash);
+    }
+
+    [Fact]
+    public async Task Admin_rename_of_plugin_account_to_taken_name_returns_409()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var anna = await TestUsers.AddPluginUserAsync(app, "anna");
+        await TestUsers.AddPluginUserAsync(app, "Ola");
+        await TestUsers.AddUserAsync(app, "ala", Pass, isActive: false);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("  OLA "))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("ALA"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("Admin"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("an\u0007na"))).StatusCode);
+        Assert.Equal("anna", DisplayNameOf(app, anna));
+
+        // Its own name in another form is not a collision; the stored name is normalized.
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename(" Anna   Nowak "))).StatusCode);
+        Assert.Equal("Anna Nowak", DisplayNameOf(app, anna));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{anna}", Rename("ANNA NOWAK"))).StatusCode);
+    }
+
+    [Fact]
+    public async Task Admin_lists_isPluginAccount_on_users_and_keys()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var anna = await TestUsers.AddPluginUserAsync(app, "anna");
+        var keys = app.Services.GetRequiredService<ApiKeyService>();
+        await keys.CreateAsync(anna, "laptop");
+        await keys.CreateAsync(TestUsers.AdminId(app), "pc");
+
+        var users = await admin.GetFromJsonAsync<JsonElement>("/api/admin/users");
+        var flags = users.EnumerateArray().ToDictionary(u => u.GetProperty("id").GetInt32(), u => u.GetProperty("isPluginAccount").GetBoolean());
+        Assert.True(flags[anna]);
+        Assert.False(flags[TestUsers.AdminId(app)]);
+
+        var list = await admin.GetFromJsonAsync<JsonElement>("/api/admin/keys");
+        var keyFlags = list.EnumerateArray().ToDictionary(k => k.GetProperty("name").GetString()!, k => k.GetProperty("isPluginAccount").GetBoolean());
+        Assert.True(keyFlags["laptop"]);
+        Assert.False(keyFlags["pc"]);
+    }
+
     private static async Task<JsonElement> NextAsync(Channel<JsonElement> channel, TestApp app)
     {
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));

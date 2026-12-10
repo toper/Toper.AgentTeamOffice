@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Frozen;
 using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
@@ -11,12 +12,22 @@ public static class RateLimits
 {
     public const string Login = "login";
     public const string Ingest = "ingest";
+    public const string Enroll = "enroll";
 
     private const string LoginItemKey = "ato.login";
     private const int LoginAttempts = 10;
+    private const int EnrollAttempts = 10;
+    private const string LoginPath = "/api/auth/login";
 
     /// <summary>A login body is a few dozen bytes; it is read before rate limiting, so it must stay small.</summary>
     public const int MaxLoginBodyBytes = 4096;
+
+    /// <summary>
+    /// Anonymous endpoints with small JSON bodies: POST/PUT bodies over <see cref="MaxLoginBodyBytes"/> get 413.
+    /// Case-insensitive like routing; compared without a trailing slash, which routing also accepts.
+    /// </summary>
+    public static readonly FrozenSet<string> SmallBodyPaths =
+        new[] { LoginPath, "/api/v1/enroll" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
     public static IServiceCollection AddOfficeRateLimits(this IServiceCollection services)
     {
@@ -30,6 +41,15 @@ public static class RateLimits
                 _ => new FixedWindowRateLimiterOptions
                 {
                     PermitLimit = LoginAttempts,
+                    Window = TimeSpan.FromMinutes(1),
+                    QueueLimit = 0,
+                }));
+
+            o.AddPolicy(Enroll, ctx => RateLimitPartition.GetFixedWindowLimiter(
+                ClientIp(ctx),
+                _ => new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = EnrollAttempts,
                     Window = TimeSpan.FromMinutes(1),
                     QueueLimit = 0,
                 }));
@@ -53,12 +73,14 @@ public static class RateLimits
     /// <summary>
     /// Must run before UseRateLimiter: extracts the login name from the JSON body so the
     /// "login" policy can partition by IP + login (partitioners are synchronous).
-    /// Bodies over <see cref="MaxLoginBodyBytes"/> get 413 before anything is parsed.
+    /// POST/PUT bodies of <see cref="SmallBodyPaths"/> over <see cref="MaxLoginBodyBytes"/> get 413 before anything is parsed.
     /// </summary>
     public static IApplicationBuilder UseLoginRateLimitKey(this IApplicationBuilder app) =>
         app.Use(async (ctx, next) =>
         {
-            if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.Equals("/api/auth/login"))
+            var method = ctx.Request.Method;
+            var path = (ctx.Request.Path.Value ?? "").TrimEnd('/');
+            if ((HttpMethods.IsPost(method) || HttpMethods.IsPut(method)) && SmallBodyPaths.Contains(path))
             {
                 if (ctx.Request.ContentLength > MaxLoginBodyBytes)
                 {
@@ -71,12 +93,20 @@ public static class RateLimits
                 ctx.Request.EnableBuffering(bufferThreshold: MaxLoginBodyBytes, bufferLimit: MaxLoginBodyBytes);
                 try
                 {
-                    using var doc = await JsonDocument.ParseAsync(ctx.Request.Body);
-                    if (doc.RootElement.ValueKind == JsonValueKind.Object
-                        && doc.RootElement.TryGetProperty("login", out var login)
-                        && login.ValueKind == JsonValueKind.String)
+                    if (HttpMethods.IsPost(method) && path.Equals(LoginPath, StringComparison.OrdinalIgnoreCase))
                     {
-                        ctx.Items[LoginItemKey] = login.GetString();
+                        using var doc = await JsonDocument.ParseAsync(ctx.Request.Body);
+                        if (doc.RootElement.ValueKind == JsonValueKind.Object
+                            && doc.RootElement.TryGetProperty("login", out var login)
+                            && login.ValueKind == JsonValueKind.String)
+                        {
+                            ctx.Items[LoginItemKey] = login.GetString();
+                        }
+                    }
+                    else
+                    {
+                        // Read the whole (buffered) body now, so an oversized chunked body is refused here too.
+                        await ctx.Request.Body.CopyToAsync(Stream.Null);
                     }
                 }
                 catch (JsonException) { }

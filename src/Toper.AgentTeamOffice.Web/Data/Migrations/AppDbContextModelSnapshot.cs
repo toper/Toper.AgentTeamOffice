@@ -87,6 +87,9 @@ namespace Toper.AgentTeamOffice.Web.Data.Migrations
                     b.Property<bool>("IsAdmin")
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("IsPluginAccount")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Login")
                         .IsRequired()
                         .HasMaxLength(64)

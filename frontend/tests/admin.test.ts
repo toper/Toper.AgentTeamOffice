@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import type { AdminUser } from '../src/api/types'
+import type { AdminKey, AdminUser } from '../src/api/types'
 import {
   deskOptions,
   emptyUserForm,
+  revokeKeyConfirmText,
   userSaveErrors,
+  usersWithoutDesk,
   userToForm,
   validateResetPassword,
   validateUserForm,
@@ -11,7 +13,7 @@ import {
 } from '../src/admin/adminLogic'
 
 function adminUser(id: number, extra: Partial<AdminUser> = {}): AdminUser {
-  return { id, login: `u${id}`, displayName: `Osoba ${id}`, color: '#336699', desk: null, isAdmin: false, isActive: true, keyCount: 0, ...extra }
+  return { id, login: `u${id}`, displayName: `Osoba ${id}`, color: '#336699', desk: null, isAdmin: false, isActive: true, keyCount: 0, isPluginAccount: false, ...extra }
 }
 
 const users = [adminUser(1, { desk: 1, isAdmin: true }), adminUser(2, { desk: 3 }), adminUser(3)]
@@ -102,5 +104,29 @@ describe('admin logic', () => {
     expect(validateResetPassword('123456789')).toBe('Hasło musi mieć od 10 do 256 znaków.')
     expect(validateResetPassword('p'.repeat(257))).toBe('Hasło musi mieć od 10 do 256 znaków.')
     expect(validateResetPassword('0123456789')).toBeNull()
+  })
+
+  it('usersWithoutDesk_returns_active_users_without_desk_only', () => {
+    const list = [
+      adminUser(5),
+      adminUser(2, { desk: 1 }),
+      adminUser(4, { isActive: false }),
+      adminUser(3, { isPluginAccount: true }),
+    ]
+    expect(usersWithoutDesk(list).map(u => u.id)).toEqual([3, 5])
+    expect(usersWithoutDesk([])).toEqual([])
+  })
+
+  it('revokeKeyConfirmText_for_plugin_key_says_block_the_account', () => {
+    const key = (isPluginAccount: boolean): AdminKey => ({
+      id: 1, name: 'laptop', prefix: 'abcdefgh', createdAt: '2026-01-01T00:00:00Z', lastUsedAt: null, revokedAt: null,
+      userId: 7, userDisplayName: 'Anna', isPluginAccount,
+    })
+    const plugin = revokeKeyConfirmText(key(true))
+    expect(plugin).toContain('„laptop”')
+    expect(plugin).toContain('Anna')
+    expect(plugin).toContain('wymusi ponowną rejestrację')
+    expect(plugin).toContain('zablokuj konto')
+    expect(revokeKeyConfirmText(key(false))).toBe('Unieważnić klucz „laptop” użytkownika Anna?')
   })
 })

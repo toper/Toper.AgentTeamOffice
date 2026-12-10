@@ -11,6 +11,7 @@ using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
 using Toper.AgentTeamOffice.Web.Ingest;
 using Toper.AgentTeamOffice.Web.Office;
+using Toper.AgentTeamOffice.Web.Plugin;
 using Toper.AgentTeamOffice.Web.Profile;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -37,6 +38,7 @@ builder.Services.AddSingleton<OfficeBroadcaster>();
 builder.Services.AddSingleton<IOfficeSink>(sp => sp.GetRequiredService<OfficeBroadcaster>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OfficeBroadcaster>());
 builder.Services.AddHostedService<ExpiryService>();
+builder.Services.AddSingleton<PluginAccountService>();
 builder.Services.AddSignalR();
 
 var app = builder.Build();
@@ -94,6 +96,7 @@ app.MapAuthEndpoints();
 app.MapProfileEndpoints();
 app.MapAdminEndpoints();
 app.MapIngestEndpoints();
+app.MapPluginEndpoints();
 app.MapHub<OfficeHub>("/hubs/office").RequireAuthorization();
 if (hasSpa)
 {

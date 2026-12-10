@@ -1,4 +1,4 @@
-import type { AdminUser } from '../api/types'
+import type { AdminKey, AdminUser } from '../api/types'
 import { statusMessage } from '../errors'
 
 // Mirrors the validation of Admin/AdminEndpoints.cs (the server still enforces it).
@@ -109,4 +109,16 @@ export function userSaveErrors(status: number, form: UserForm, ctx: UserFormCont
 
 export function validateResetPassword(password: string): string | null {
   return passwordError(password)
+}
+
+/** Active users without a desk (they do not appear in the office), ordered by id. */
+export function usersWithoutDesk(users: readonly AdminUser[]): AdminUser[] {
+  return users.filter(u => u.isActive && u.desk === null).sort((a, b) => a.id - b.id)
+}
+
+/** Confirmation before revoking a key; a plugin key only forces re-enrollment, so the text says how to cut a person off. */
+export function revokeKeyConfirmText(k: AdminKey): string {
+  const question = `Unieważnić klucz „${k.name}” użytkownika ${k.userDisplayName}?`
+  if (!k.isPluginAccount) return question
+  return `${question} To klucz z pluginu: unieważnienie wymusi ponowną rejestrację (plugin sam dostanie nowy klucz). Żeby odciąć osobę, zablokuj konto.`
 }

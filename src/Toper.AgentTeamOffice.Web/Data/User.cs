@@ -10,6 +10,8 @@ public class User
     public int? Desk { get; set; }
     public bool IsAdmin { get; set; }
     public bool IsActive { get; set; } = true;
+    /// <summary>Created by plugin enrollment: generated login, no password hash, never an admin.</summary>
+    public bool IsPluginAccount { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 
     /// <summary>

@@ -39,6 +39,20 @@ public class OfficeOptionsTests
     }
 
     [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void EnrollCode_blank_is_null(string? value)
+    {
+        static string? EnrollCode(string? v) => OfficeOptions.FromConfiguration(new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["ATO_ENROLL_CODE"] = v }).Build()).EnrollCode;
+
+        Assert.Null(EnrollCode(value));
+        var code = Guid.NewGuid().ToString("N");
+        Assert.Equal(code, EnrollCode(code));
+    }
+
+    [Theory]
     [InlineData("0")]
     [InlineData("-5")]
     public void Non_positive_numbers_fall_back_to_defaults_with_a_warning(string value)
