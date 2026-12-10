@@ -119,6 +119,60 @@ public class ForwardedHeadersTests
         Assert.Contains("HTTPS wymagany", await response.Content.ReadAsStringAsync());
     }
 
+    private static HttpRequestMessage Login(string? forwardedProto)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+        {
+            Content = new StringContent("""{"login":"nobody","password":"x"}""", Encoding.UTF8, "application/json"),
+        };
+        if (forwardedProto is not null) request.Headers.Add("X-Forwarded-Proto", forwardedProto);
+        return request;
+    }
+
+    [Fact]
+    public async Task Login_over_http_returns_400_in_production()
+    {
+        var (app, client) = await SetupAsync(ProxyIp, knownProxies: ProxyIp);
+        using var _a = app;
+
+        var response = await client.SendAsync(Login(forwardedProto: null));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("HTTPS wymagany", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Login_with_forwarded_proto_https_from_known_proxy_is_not_rejected_as_http()
+    {
+        var (app, client) = await SetupAsync(ProxyIp, knownProxies: ProxyIp);
+        using var _a = app;
+
+        var response = await client.SendAsync(Login("https"));
+
+        Assert.NotEqual(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Hubs_and_hooks_over_http_return_400_in_production()
+    {
+        var (app, client) = await SetupAsync(ProxyIp, knownProxies: ProxyIp);
+        using var _a = app;
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync("/hooks/ato-hook.sh")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/hubs/office/negotiate", null)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Healthz_over_http_is_ok_in_production()
+    {
+        var (app, client) = await SetupAsync(ProxyIp, knownProxies: ProxyIp);
+        using var _a = app;
+
+        var response = await client.GetAsync("/healthz");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
     [Fact]
     public void Invalid_known_proxy_entry_fails_startup_with_its_name()
     {

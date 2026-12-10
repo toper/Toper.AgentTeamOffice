@@ -47,7 +47,23 @@ await app.Services.GetRequiredService<UserDirectory>().ReloadAsync();
 // Checked through the file provider (not Directory.Exists): the host may create an empty web root,
 // and in Development files can come from the static web assets manifest.
 app.UseForwardedHeaders();
-if (!app.Environment.IsDevelopment()) app.UseHsts();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    // Keys and passwords must never travel in cleartext: every API, hub and hook request needs HTTPS
+    // (behind a TLS-terminating proxy: X-Forwarded-Proto from ATO_KNOWN_PROXIES). /healthz and static files stay open.
+    app.Use(async (ctx, next) =>
+    {
+        var path = ctx.Request.Path;
+        var guarded = path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs") || path.StartsWithSegments("/hooks");
+        if (guarded && !ctx.Request.IsHttps)
+        {
+            await Results.BadRequest(new { error = "HTTPS wymagany" }).ExecuteAsync(ctx);
+            return;
+        }
+        await next();
+    });
+}
 
 var hasSpa = app.Environment.WebRootFileProvider.GetFileInfo("index.html").Exists;
 if (hasSpa)

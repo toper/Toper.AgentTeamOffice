@@ -21,8 +21,9 @@ services:
       ATO_ADMIN_LOGIN: ${ATO_ADMIN_LOGIN:?ustaw ATO_ADMIN_LOGIN}
       ATO_ADMIN_PASSWORD: ${ATO_ADMIN_PASSWORD:?ustaw ATO_ADMIN_PASSWORD}
       # Adresy IP (lub sieci CIDR), po przecinku, od których ufamy X-Forwarded-For/Proto: JEDEN adres maszyny
-      # z reverse proxy (NPM). Bez tego tylko ingest zwraca 400 "HTTPS wymagany" (logowanie działa, ale
-      # wszyscy klienci mają jeden adres IP). UWAGA: nie wpisuj bramy/podsieci Dockera, dopóki port hosta
+      # z reverse proxy (NPM). WYMAGANE za proxy: poza Development aplikacja odrzuca po zwykłym HTTP całe API,
+      # SignalR i /hooks (400 "HTTPS wymagany"), więc bez poprawnego ATO_KNOWN_PROXIES nic nie zadziała
+      # (/healthz i pliki statyczne tak). UWAGA: nie wpisuj bramy/podsieci Dockera, dopóki port hosta
       # nie jest ograniczony firewallem do IP proxy: port jest dostępny w całej sieci LAN, więc każdy mógłby
       # podszyć się pod proxy i fałszować X-Forwarded-* (patrz README).
       ATO_KNOWN_PROXIES: ${ATO_KNOWN_PROXIES:-}

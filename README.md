@@ -162,9 +162,16 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
    | `ATO_DESK_COUNT` | liczba biurek w biurze | `12` |
 
 3. **Deploy the stack.** Portainer zbuduje obraz `agent-team-office:latest` z `deploy/Dockerfile` i uruchomi usługę z `restart: unless-stopped` oraz wolumenem `agent-team-office-data`. Stan zdrowia widać w Portainerze (healthcheck na `/healthz`).
-4. Wejdź na adres biura i zaloguj się kontem z `ATO_ADMIN_LOGIN` / `ATO_ADMIN_PASSWORD`. Konto admina powstaje przy pierwszym starcie; zmiana tych zmiennych później **nie** zmienia istniejącego konta. Hasło zmienisz w „Mój profil”. W panelu „Admin” dodaj konta kolegom i przypisz im biurka.
+4. **Najpierw ustaw poprawnie `ATO_KNOWN_PROXIES`** (sekcja niżej) i sprawdź `curl` z tej sekcji: bez tego API odrzuca żądania z proxy. Potem wejdź na adres biura i zaloguj się kontem z `ATO_ADMIN_LOGIN` / `ATO_ADMIN_PASSWORD`. Konto admina powstaje przy pierwszym starcie; zmiana tych zmiennych później **nie** zmienia istniejącego konta. Hasło zmienisz w „Mój profil”. W panelu „Admin” dodaj konta kolegom i przypisz im biurka.
 
-Bez Portainera: `docker compose -f deploy/docker-compose.yml up -d --build` (zmienne w pliku `.env` obok pliku compose, nie commituj go) albo samo `docker build -f deploy/Dockerfile -t agent-team-office .` i `docker run` z `-v dane:/data -p 8086:8080`.
+Bez Portainera: `docker compose -f deploy/docker-compose.yml up -d --build` (zmienne w pliku `.env` obok pliku compose, nie commituj go) albo ręcznie:
+
+```bash
+docker build -f deploy/Dockerfile -t agent-team-office:latest .
+docker run -d --name agent-team-office --restart unless-stopped   -p 8086:8080 -v agent-team-office-data:/data   -e ATO_PUBLIC_URL=https://gatherclaude.toper.pl   -e ATO_KNOWN_PROXIES=192.168.7.10   --env-file ato.env   agent-team-office:latest
+```
+
+gdzie `ato.env` (nie commituj go) zawiera `ATO_ADMIN_LOGIN=...` i `ATO_ADMIN_PASSWORD=...` (można je też podać przez `-e`).
 
 ### Reverse proxy: Nginx Proxy Manager
 
@@ -185,17 +192,18 @@ Dla domeny `gatherclaude.toper.pl` i hosta ze stackiem `192.168.7.20`:
 
 ### `ATO_KNOWN_PROXIES`: skąd serwer wie, że jest za HTTPS
 
-TLS kończy się na proxy, więc do kontenera przychodzi zwykły HTTP z nagłówkami `X-Forwarded-For` i `X-Forwarded-Proto`. Serwer wierzy im **tylko** od adresów z `ATO_KNOWN_PROXIES` (adresy IP i/lub sieci CIDR, po przecinku). Bez tego ingest dostaje `400 HTTPS wymagany`, a logowanie działa, lecz wszyscy klienci widoczni są pod jednym adresem IP (limity prób są wtedy wspólne).
+TLS kończy się na proxy, więc do kontenera przychodzi zwykły HTTP z nagłówkami `X-Forwarded-For` i `X-Forwarded-Proto`. Serwer wierzy im **tylko** od adresów z `ATO_KNOWN_PROXIES` (adresy IP i/lub sieci CIDR, po przecinku). Poza trybem Development aplikacja odrzuca po zwykłym HTTP całe API, SignalR i `/hooks` (`400 HTTPS wymagany`; `/healthz` i pliki statyczne działają). **Bez poprawnego `ATO_KNOWN_PROXIES` za proxy nie zadziała więc ani logowanie, ani ingest, ani strona biura po załadowaniu**, a limity per IP widziałyby tylko adres proxy.
 
-**Zalecenie: wpisz jeden adres IP maszyny z NPM**, np. `ATO_KNOWN_PROXIES=192.168.7.10`. Przy domyślnym przekierowaniu portów Dockera (iptables DNAT) kontener zwykle widzi prawdziwy adres źródłowy klientów z sieci LAN, czyli adres maszyny z NPM. Zweryfikuj to: po wdrożeniu wywołaj `curl -i -X POST https://gatherclaude.toper.pl/api/v1/events`. Odpowiedź `401` (brak klucza) oznacza, że proxy jest zaufane, a `400 HTTPS wymagany`, że kontener widzi inny adres niż wpisany. Wtedy sprawdź, jaki adres widzi kontener: `tcpdump -ni any port 8086` na hoście ze stackiem pokaże źródłowy IP żądania przychodzącego z NPM (jeśli to adres bramy Dockera, patrz ostrzeżenie niżej).
+**Zalecenie: wpisz jeden adres IP maszyny z NPM**, np. `ATO_KNOWN_PROXIES=192.168.7.10`. Przy domyślnym przekierowaniu portów Dockera (iptables DNAT) kontener zwykle widzi prawdziwy adres źródłowy klientów z sieci LAN, czyli adres maszyny z NPM. Zweryfikuj to zaraz po wdrożeniu: `curl -i -X POST https://gatherclaude.toper.pl/api/v1/events`. Odpowiedź `401` (brak klucza) oznacza, że proxy jest zaufane, a `400 HTTPS wymagany`, że kontener widzi inny adres niż wpisany (strona logowania też nie będzie działać). Wtedy sprawdź, jaki adres widzi kontener: `tcpdump -ni any port 8086` na hoście ze stackiem pokaże źródłowy IP żądania przychodzącego z NPM (jeśli to adres bramy Dockera, patrz ostrzeżenie niżej).
 
 > ⚠️ **Nie wpisuj bramy ani podsieci mostka Dockera** (`172.17.0.1`, `172.18.0.0/16`), chyba że port `8086` jest zablokowany firewallem dla wszystkich poza maszyną z NPM. Port jest opublikowany w całej sieci LAN: jeśli kontener widzi NPM pod adresem bramy, to widzi tak samo każdego klienta z LAN, a zaufanie bramie pozwala dowolnemu z nich podrobić `X-Forwarded-For` i `X-Forwarded-Proto` (obejście limitów per IP i wymogu HTTPS).
 
 Ograniczenie portu do NPM na hoście z Dockerem (reguły w łańcuchu `DOCKER-USER`, uruchom jako root; adresy dostosuj; reguły znikają po restarcie, utrwal je np. przez `iptables-persistent`):
 
 ```bash
-# 192.168.7.10 = maszyna z NPM, 8086 = ATO_HOST_PORT. Ruch po DNAT filtrujemy po oryginalnym porcie (conntrack).
-iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8086 ! -s 192.168.7.10 -j DROP
+# 192.168.7.10 = maszyna z NPM, 8086 = ATO_HOST_PORT. Filtrujemy tylko NOWE połączenia na oryginalny port (conntrack), żeby nie odrzucić odpowiedzi kontenera.
+# Reguła RETURN wstawiona później ląduje wyżej, więc działa przed DROP.
+iptables -I DOCKER-USER -p tcp -m conntrack --ctstate NEW --ctorigdstport 8086 ! -s 192.168.7.10 -j DROP
 iptables -I DOCKER-USER -s 127.0.0.1 -j RETURN   # opcjonalnie: lokalne testy na hoście
 ```
 
@@ -207,7 +215,10 @@ Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB
 
 ### Kopia zapasowa i aktualizacja
 
-- Cały stan (konta, hashe kluczy, ustawienia biurek) to jeden plik `agentteamoffice.db` w wolumenie `agent-team-office-data` (w kontenerze `/data`). Kopia: `docker run --rm -v agent-team-office-data:/data -v "$PWD":/backup alpine cp /data/agentteamoffice.db /backup/` (najlepiej przy zatrzymanym kontenerze; pliki `-wal` i `-shm` kopiuj razem z bazą, jeśli istnieją).
+- Cały stan (konta, hashe kluczy, ustawienia biurek) to baza SQLite `agentteamoffice.db` (plus pliki `agentteamoffice.db-wal` i `agentteamoffice.db-shm`, jeśli istnieją) w wolumenie `agent-team-office-data` (w kontenerze `/data`). **Kopia:** zatrzymaj kontener (w Portainerze Stop albo `docker stop agent-team-office`), a potem skopiuj cały zestaw `agentteamoffice.db*`:
+  `docker run --rm -v agent-team-office-data:/data -v "$PWD":/backup alpine sh -c 'cp /data/agentteamoffice.db* /backup/'`
+  i uruchom kontener ponownie. Bez zatrzymywania użyj kopii spójnej: `sqlite3 /data/agentteamoffice.db ".backup /backup/agentteamoffice.db"` (w kontenerze nie ma `sqlite3`, uruchom go w osobnym kontenerze z zamontowanym wolumenem).
+- **Przywracanie:** zatrzymaj kontener, usuń z wolumenu stare `agentteamoffice.db*` i wgraj kopię (`cp` zestawu `agentteamoffice.db*` z powrotem do `/data` przez tymczasowy kontener jak wyżej; po `.backup` wystarczy sam plik `.db`), po czym uruchom kontener.
 - Stan biura na żywo (kto gdzie siedzi) jest w pamięci i nie jest zapisywany: po restarcie biuro wypełnia się od nowych zdarzeń.
 - Aktualizacja: w Portainerze **Pull and redeploy** z przebudowaniem obrazu (w pliku compose celowo nie ma `pull_policy: build`, żeby dało się wdrożyć też gotowy, lokalnie zbudowany tag). Wolumen zostaje. Nasze wdrożenie buduje obraz na hoście przez API Portainera z tagiem wersji; tag wskazuje się zmienną `ATO_IMAGE` (domyślnie `agent-team-office:latest`).
 
