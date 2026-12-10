@@ -10,7 +10,7 @@
 
 <br>
 
-![Status](https://img.shields.io/badge/status-projektowanie-8b5cf6?style=flat-square)
+![Status](https://img.shields.io/badge/status-w_budowie_(10%2F13)-f59e0b?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?style=flat-square&logo=vuedotjs&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-izometria-000000?style=flat-square&logo=threedotjs&logoColor=white)
@@ -138,21 +138,31 @@ flowchart LR
 |---|---|
 | Serwer | ASP.NET Core 10 (Minimal API), SignalR, EF Core + SQLite |
 | Biuro | Vue 3, Three.js (kamera ortograficzna = izometria), modele low-poly [Kenney](https://kenney.nl) (CC0) |
-| Hook | PowerShell (Windows) / bash + curl (macOS, Linux), bez dodatkowych instalacji |
+| Hook | PowerShell 5.1+ (Windows) / bash + curl + jq lub python3 (macOS, Linux) |
 | Wdrożenie | jeden obraz Docker, stack w Portainerze, nginx jako reverse proxy |
 
 ## 🗺️ Plan prac
 
-Projekt jest na etapie **zatwierdzonego projektu i planu implementacji**.
+Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo, na razie w formie listy). Następne: **scena 3D**, potem **postacie** i **wdrożenie**.
 
-- [x] Projekt (cele, prywatność, stany, wygląd)
-- [x] Plan implementacji (13 zadań, TDD)
-- [ ] Serwer: konta, klucze, silnik stanu, ingest, SignalR, panel admina
-- [ ] Skrypty hooka z allowlistą i generator konfiguracji
-- [ ] Frontend: logowanie, profil, admin
-- [ ] Scena biura 3D w izometrii
-- [ ] Postacie na żywo i animacje stanów
-- [ ] Obraz Docker, stack Portainera, konfiguracja nginx
+Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
+
+| # | Zadanie | Status | PR |
+|:-:|---|:-:|:-:|
+| – | Projekt (cele, prywatność, stany, wygląd) i plan implementacji (13 zadań, TDD) | ✅ | – |
+| 1 | Szkielet solucji .NET 10, konfiguracja `ATO_*`, `/healthz` | ✅ | [#1](https://github.com/toper/Toper.AgentTeamOffice/pull/1) |
+| 2 | Baza SQLite, konta, logowanie cookie, limity prób | ✅ | [#2](https://github.com/toper/Toper.AgentTeamOffice/pull/2) |
+| 3 | Klucze API (tylko hashe) i profil | ✅ | [#3](https://github.com/toper/Toper.AgentTeamOffice/pull/3) |
+| 4 | Silnik stanu biura (osoba → sesja → subagent, wygasanie) | ✅ | [#4](https://github.com/toper/Toper.AgentTeamOffice/pull/4) |
+| 5 | Ingest zdarzeń z hooków (`POST /api/v1/events`) | ✅ | [#5](https://github.com/toper/Toper.AgentTeamOffice/pull/5) |
+| 6 | SignalR: snapshot, delty, wygasanie | ✅ | [#6](https://github.com/toper/Toper.AgentTeamOffice/pull/6) |
+| 7 | API panelu admina (użytkownicy, biurka, klucze) | ✅ | [#7](https://github.com/toper/Toper.AgentTeamOffice/pull/7), [#8](https://github.com/toper/Toper.AgentTeamOffice/pull/8) |
+| 8 | Skrypty hooka z allowlistą (PowerShell, bash) i generator konfiguracji | ✅ | [#9](https://github.com/toper/Toper.AgentTeamOffice/pull/9) |
+| 9 | Frontend: szkielet Vue 3, logowanie, magazyn biura na żywo | ✅ | [#10](https://github.com/toper/Toper.AgentTeamOffice/pull/10) |
+| 10 | Widoki „Mój profil” i „Admin” | ✅ | [#11](https://github.com/toper/Toper.AgentTeamOffice/pull/11) |
+| 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ⏳ następne | – |
+| 12 | Postacie na żywo i animacje stanów | ⬜ | – |
+| 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ⬜ | – |
 
 ## 📖 Dokumentacja
 
