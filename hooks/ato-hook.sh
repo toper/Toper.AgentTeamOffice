@@ -82,7 +82,7 @@ read_branch() {
   out=$(mktemp) || return 1
   git -C "$1" branch --show-current >"$out" 2>/dev/null </dev/null &
   pid=$!
-  ( sleep 1; kill -9 "$pid" ) >/dev/null 2>&1 </dev/null &
+  ( trap 'kill "$nap" 2>/dev/null' TERM; sleep 1 & nap=$!; wait "$nap" && kill -9 "$pid" ) >/dev/null 2>&1 </dev/null &
   watchdog=$!
   wait "$pid"
   rc=$?
@@ -132,8 +132,9 @@ main() {
 
   [ -n "$ATO_URL" ] && [ -n "$ATO_KEY" ] || return 0
   # The key reaches curl as config on stdin, so it does not show up in the process list.
-  # No -L: curl does not follow redirects, so the key is never re-sent to another location.
-  printf 'header = "Authorization: Bearer %s"\n' "$ATO_KEY" | curl --config - \
+  # -q (must be first) ignores ~/.curlrc and there is no -L, so redirects are never followed and the key
+  # is never re-sent to another location.
+  printf 'header = "Authorization: Bearer %s"\n' "$ATO_KEY" | curl -q --config - \
     --max-time 3 --connect-timeout 2 -sS -o /dev/null \
     -X POST -H "Content-Type: application/json; charset=utf-8" \
     --data-binary "$payload" "${ATO_URL%/}/api/v1/events"

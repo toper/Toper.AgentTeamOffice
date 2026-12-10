@@ -77,15 +77,16 @@ public static class ProfileEndpoints
             if (!await db.ApiKeys.AnyAsync(k => k.UserId == userId && k.Prefix == prefix && k.Hash == hash && k.RevokedAt == null))
                 return Results.BadRequest();
 
-            var publicUrl = string.IsNullOrWhiteSpace(options.PublicUrl)
-                ? $"{request.Scheme}://{request.Host}{request.PathBase}"
-                : options.PublicUrl.TrimEnd('/');
+            var publicUrlConfigured = !string.IsNullOrWhiteSpace(options.PublicUrl);
+            var publicUrl = publicUrlConfigured
+                ? options.PublicUrl!.TrimEnd('/')
+                : $"{request.Scheme}://{request.Host}{request.PathBase}";
             var scriptUrl = $"{publicUrl}/hooks/{HookConfigBuilder.ScriptFile(body.Os!)}";
             return Results.Ok(new
             {
                 SettingsJson = HookConfigBuilder.Build(body.Os!, publicUrl, body.Key!),
                 ScriptUrl = scriptUrl,
-                Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured: !string.IsNullOrWhiteSpace(options.PublicUrl)),
+                Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured),
             });
         });
 
