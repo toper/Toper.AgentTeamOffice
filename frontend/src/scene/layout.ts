@@ -1,6 +1,12 @@
 /** Floor coordinates [x, z] in scene units; the room is centred on the origin. */
 export type Point = [number, number]
 
+/** Where a character stands and which way it looks (yaw, forward = (sin f, cos f)). */
+export interface Spot {
+  position: Point
+  facing: number
+}
+
 export interface DeskSlot {
   /** 1-based desk number, as assigned to users. */
   index: number
@@ -10,10 +16,13 @@ export interface DeskSlot {
   facing: number
   /** Where the chair stands (the main character sits here). */
   seat: Point
-  /** Two stools behind the chair for the user's other sessions. */
-  helperSpots: Point[]
-  /** Four standing spots behind the desk for subagents. */
-  subagentSpots: Point[]
+  /**
+   * Two spots at the ends of a semicircle around the seat (beside the chair) for the user's other
+   * sessions, facing the seat.
+   */
+  helperSpots: Spot[]
+  /** Four spots on the same semicircle, behind the chair, facing the seat. */
+  subagentSpots: Spot[]
 }
 
 /** A run of bookcases (the library agents walk to): tall along the back wall, low under the windows. */
@@ -56,14 +65,18 @@ export interface OfficeLayout {
 export const ISLANDS = 2
 /** Desk top size (Kenney desk at scene scale): DESK_DEPTH across the island, DESK_PITCH along it. */
 export const DESK_DEPTH = 1.12
-export const DESK_PITCH = 2
+export const DESK_PITCH = 3.2
+/** Radius of the semicircle of helper/subagent spots around the seat. */
+export const ARC_RADIUS = 1.3
+/** Room a standing character needs around its spot. */
+export const CHARACTER_RADIUS = 0.3
 /**
- * Half-width of an island's occupied strip, from its centre line: the desk (DESK_DEPTH) plus the
- * chair, stools and subagent spots behind it (local z up to SUBAGENT_ROW + 0.3).
+ * Half-width of an island's occupied strip, from its centre line: half a desk plus the seat and the
+ * semicircle behind it (local z up to SEAT + ARC_RADIUS + CHARACTER_RADIUS).
  */
-const ISLAND_HALF = 2.95
+const ISLAND_HALF = 3.4
 /** Free aisle between the strips of the two islands. */
-const WALKWAY = 1
+const WALKWAY = 2
 /** Wide enough for low bookcases under the windows plus a walkway in front of them. */
 const SIDE_MARGIN = 2
 const LIBRARY_DEPTH = 2.4
@@ -76,18 +89,15 @@ const SHELF_INSET = 0.3
 const KITCHEN_WIDTH = 3.4
 
 // Offsets in the desk's frame: +z is behind the seated person, away from the desk and its partner.
-const SUBAGENT_ROW = 2.05
-const SEAT: Point = [0, 0.75]
-const HELPERS: Point[] = [
-  [-0.7, 1.35],
-  [0.7, 1.35],
-]
-const SUBAGENTS: Point[] = [
-  [-0.68, SUBAGENT_ROW],
-  [-0.23, SUBAGENT_ROW],
-  [0.23, SUBAGENT_ROW],
-  [0.68, SUBAGENT_ROW],
-]
+// The chair (~0.9 deep) is pulled out clear of the desk's front edge (DESK_DEPTH / 2).
+const SEAT: Point = [0, 1.2]
+/**
+ * Spot angles on the semicircle, from straight behind the seat (0) towards the sides; spans 150°.
+ * The outer two are the helpers (beside the chair), the inner four the subagents.
+ */
+const HELPER_ANGLES = [-75, 75]
+const SUBAGENT_ANGLES = [-45, -15, 15, 45]
+
 // Shelf frame: x along the wall, z forward (away from the bookcases).
 const SHELF_STAND: Point[] = [
   [-0.7, 0.95],
@@ -120,13 +130,19 @@ function shelf(kind: ShelfSlot['kind'], position: Point, facing: number, width: 
 }
 
 function desk(index: number, position: Point, facing: number): DeskSlot {
+  const seat = place(position, SEAT, facing)
+  const onArc = (degrees: number): Spot => {
+    const a = (degrees * Math.PI) / 180
+    const p = place(position, [SEAT[0] + ARC_RADIUS * Math.sin(a), SEAT[1] + ARC_RADIUS * Math.cos(a)], facing)
+    return { position: p, facing: round(Math.atan2(seat[0] - p[0], seat[1] - p[1])) }
+  }
   return {
     index,
     position,
     facing,
-    seat: place(position, SEAT, facing),
-    helperSpots: HELPERS.map(o => place(position, o, facing)),
-    subagentSpots: SUBAGENTS.map(o => place(position, o, facing)),
+    seat,
+    helperSpots: HELPER_ANGLES.map(onArc),
+    subagentSpots: SUBAGENT_ANGLES.map(onArc),
   }
 }
 
@@ -135,7 +151,7 @@ function desk(index: number, position: Point, facing: number): DeskSlot {
  * the join, chairs on the outer sides), running from the back wall towards the front. Desks are
  * split evenly (island 1 gets the odd one) and numbered island by island, pair by pair, west seat
  * first. The islands only grow longer, so the room grows in depth; up to 20 desks that stays
- * reasonable (5 pairs, ~15 units deep), so no third island is added.
+ * reasonable (5 pairs, ~21 units deep, about as deep as the room is wide), so no third island is added.
  * Around them: a library of bookcases along the back wall (-z) and under the windows of the left
  * wall (-x); the door on the front (+z) edge; a coffee corner in the front-right corner.
  */

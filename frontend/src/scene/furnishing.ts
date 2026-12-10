@@ -154,7 +154,10 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   }
   group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.15], top))
   group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * 0.15], top))
-  const chair = at(assets.instance('chair', OFFICE_CHAIR), [slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1]])
+  // The group is rotated into the desk frame, so the seat goes in local coordinates: straight
+  // behind the desk (+z), at the seat's distance.
+  const seatDistance = Math.hypot(slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1])
+  const chair = at(assets.instance('chair', OFFICE_CHAIR), [0, seatDistance])
   chair.rotation.y = Math.PI
   group.add(chair)
   return group

@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { computeLayout, DESK_DEPTH, DESK_PITCH, type DeskSlot, type Point, type ShelfSlot } from '../src/scene/layout'
+import {
+  ARC_RADIUS,
+  CHARACTER_RADIUS,
+  computeLayout,
+  DESK_DEPTH,
+  DESK_PITCH,
+  type DeskSlot,
+  type Point,
+  type ShelfSlot,
+} from '../src/scene/layout'
 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
 const forward = (facing: number): Point => [Math.sin(facing), Math.cos(facing)]
@@ -14,8 +23,13 @@ const rect = ([x, z]: Point, left: number, right: number, back: number, front: n
   min: [x - left, z - back],
   max: [x + right, z + front],
 })
+/** Areas that only touch (within float error) do not overlap. */
+const TOUCH = 1e-6
 const overlap = (a: Rect, b: Rect) =>
-  a.min[0] < b.max[0] && b.min[0] < a.max[0] && a.min[1] < b.max[1] && b.min[1] < a.max[1]
+  a.min[0] < b.max[0] - TOUCH &&
+  b.min[0] < a.max[0] - TOUCH &&
+  a.min[1] < b.max[1] - TOUCH &&
+  b.min[1] < a.max[1] - TOUCH
 /** Axis-aligned box around a local rectangle (x along, z forward) placed at `origin` with yaw `facing`. */
 function box(origin: Point, facing: number, along: [number, number], fwd: [number, number]): Rect {
   const pts = along.flatMap(a => fwd.map(f => [
@@ -27,8 +41,10 @@ function box(origin: Point, facing: number, along: [number, number], fwd: [numbe
     max: [Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],
   }
 }
-/** Desk top plus the chair, stools and subagent spots behind the seated person (up to 2.35 back). */
-const deskArea = (d: DeskSlot) => box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-2.35, DESK_DEPTH / 2])
+/** All spots of a desk (helpers and subagents). */
+const spots = (d: DeskSlot) => [...d.helperSpots, ...d.subagentSpots]
+/** Desk top plus the chair and the semicircle of spots behind the seated person (2.8 back). */
+const deskArea = (d: DeskSlot) => box(d.position, d.facing, [-DESK_PITCH / 2, DESK_PITCH / 2], [-2.8, DESK_DEPTH / 2])
 /** Bookcases (0.5 deep) plus the browsing area in front. */
 const shelfArea = (s: ShelfSlot) => box(s.position, s.facing, [-s.width / 2, s.width / 2], [-0.3, 1.3])
 /** The way in through the door. */
@@ -45,12 +61,10 @@ describe('computeLayout', () => {
   })
 
   it('desks_and_their_spots_do_not_overlap', () => {
-    const EPS = 1e-6 // back-to-back partners touch along the join
-    const shrink = (r: Rect): Rect => ({ min: [r.min[0] + EPS, r.min[1] + EPS], max: [r.max[0] - EPS, r.max[1] - EPS] })
+    // Back-to-back partners touch along the join.
     for (let n = 0; n <= 20; n++) {
       const { desks } = computeLayout(n)
-      for (const a of desks)
-        for (const b of desks) if (a !== b) expect(overlap(shrink(deskArea(a)), shrink(deskArea(b)))).toBe(false)
+      for (const a of desks) for (const b of desks) if (a !== b) expect(overlap(deskArea(a), deskArea(b))).toBe(false)
     }
   })
 
@@ -73,8 +87,48 @@ describe('computeLayout', () => {
 
   it('seat_and_spots_are_on_the_outer_side', () => {
     for (let n = 1; n <= 20; n++)
-      for (const d of computeLayout(n).desks)
-        for (const p of [d.seat, ...d.helperSpots, ...d.subagentSpots]) expect(ahead(d, p)).toBeLessThan(-0.5)
+      for (const d of computeLayout(n).desks) {
+        // The chair (~0.45 half-depth) stands clear of the desk's front edge.
+        expect(ahead(d, d.seat)).toBeLessThanOrEqual(-(DESK_DEPTH / 2 + 0.45))
+        for (const s of spots(d)) expect(ahead(d, s.position)).toBeLessThan(ahead(d, d.seat))
+      }
+  })
+
+  it('spots_form_a_semicircle_around_the_seat_facing_it', () => {
+    for (const d of computeLayout(12).desks) {
+      for (const s of spots(d)) {
+        expect(dist(s.position, d.seat)).toBeCloseTo(ARC_RADIUS, 2)
+        // Looking at the seat.
+        const [fx, fz] = forward(s.facing)
+        const to = [(d.seat[0] - s.position[0]) / ARC_RADIUS, (d.seat[1] - s.position[1]) / ARC_RADIUS]
+        expect(fx * to[0] + fz * to[1]).toBeGreaterThan(0.99)
+      }
+      // The arc spans at least 150°: the helpers sit at its two ends, beside the chair.
+      const [h1, h2] = d.helperSpots.map(s => s.position)
+      const angle = Math.acos(
+        ((h1[0] - d.seat[0]) * (h2[0] - d.seat[0]) + (h1[1] - d.seat[1]) * (h2[1] - d.seat[1])) / ARC_RADIUS ** 2,
+      )
+      expect((angle * 180) / Math.PI).toBeGreaterThanOrEqual(149)
+    }
+  })
+
+  it('characters_on_spots_do_not_collide', () => {
+    for (let n = 0; n <= 20; n++) {
+      const { desks } = computeLayout(n)
+      const all = desks.flatMap(d => spots(d).map(s => s.position))
+      for (let i = 0; i < all.length; i++)
+        for (let j = i + 1; j < all.length; j++) expect(dist(all[i], all[j])).toBeGreaterThanOrEqual(2 * CHARACTER_RADIUS)
+      for (const d of desks) {
+        // Clear of the own chair (~0.45) and inside the desk's own area (not a neighbour's).
+        for (const s of spots(d)) {
+          expect(dist(s.position, d.seat)).toBeGreaterThanOrEqual(0.45 + CHARACTER_RADIUS)
+          const area = deskArea(d)
+          const [x, z] = s.position
+          expect(x - CHARACTER_RADIUS >= area.min[0] - 1e-9 && x + CHARACTER_RADIUS <= area.max[0] + 1e-9).toBe(true)
+          expect(z - CHARACTER_RADIUS >= area.min[1] - 1e-9 && z + CHARACTER_RADIUS <= area.max[1] + 1e-9).toBe(true)
+        }
+      }
+    }
   })
 
   it('each_desk_has_2_helper_and_4_subagent_spots', () => {
@@ -165,7 +219,7 @@ describe('computeLayout', () => {
     const { room, desks, shelves, door } = computeLayout(20)
     const inside = ([x, z]: Point) => Math.abs(x) <= room.width / 2 && Math.abs(z) <= room.depth / 2
     const points = [
-      ...desks.flatMap(d => [d.position, ...d.helperSpots, ...d.subagentSpots]),
+      ...desks.flatMap(d => [d.position, ...spots(d).map(s => s.position)]),
       ...shelves.flatMap(s => [s.position, ...s.standSpots]),
       door,
     ]
