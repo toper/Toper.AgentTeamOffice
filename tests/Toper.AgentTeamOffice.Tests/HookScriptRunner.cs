@@ -1,0 +1,135 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using Xunit.Sdk;
+
+namespace Toper.AgentTeamOffice.Tests;
+
+public sealed record HookRun(int ExitCode, string Stdout, string Stderr, TimeSpan Elapsed);
+
+/// <summary>Runs <c>hooks/ato-hook.ps1</c> (Windows PowerShell) or <c>hooks/ato-hook.sh</c> (bash) as a separate process.</summary>
+internal static class HookScriptRunner
+{
+    public const string Ps1 = "ps1";
+    public const string Sh = "sh";
+
+    private static readonly string HooksDir = Path.Combine(FindRepoRoot(), "hooks");
+
+    public static string FixturesDir => Path.Combine(AppContext.BaseDirectory, "HookFixtures");
+
+    public static string[] Fixtures { get; } = Directory.GetFiles(FixturesDir, "*.json")
+        .Select(Path.GetFileNameWithoutExtension).OrderBy(n => n).ToArray()!;
+
+    public static string Fixture(string name) => File.ReadAllText(Path.Combine(FixturesDir, name + ".json"), Encoding.UTF8);
+
+    /// <summary>Interpreter executable for the script, or null when it is not installed.</summary>
+    public static string? Interpreter(string script) => script switch
+    {
+        Ps1 => OperatingSystem.IsWindows() ? FindOnPath("powershell.exe") : null,
+        // On Windows plain "bash" may resolve to WSL; use Git Bash explicitly.
+        Sh => OperatingSystem.IsWindows()
+            ? Existing(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "Git", "bin", "bash.exe"))
+            : FindOnPath("bash"),
+        _ => throw new ArgumentOutOfRangeException(nameof(script)),
+    };
+
+    public static async Task<HookRun> RunAsync(string script, string stdin, IDictionary<string, string>? env = null, string? workingDirectory = null)
+    {
+        var interpreter = Interpreter(script) ?? throw new InvalidOperationException($"No interpreter for {script}");
+        var psi = new ProcessStartInfo(interpreter)
+        {
+            RedirectStandardInput = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            StandardInputEncoding = new UTF8Encoding(false),
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+            WorkingDirectory = workingDirectory ?? Path.GetTempPath(),
+        };
+        if (script == Ps1)
+        {
+            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }) psi.ArgumentList.Add(a);
+            psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.ps1"));
+        }
+        else
+        {
+            psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.sh").Replace('\\', '/'));
+        }
+
+        foreach (var name in new[] { "ATO_URL", "ATO_KEY", "ATO_DRY_RUN" }) psi.Environment.Remove(name);
+        if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;
+
+        var sw = Stopwatch.StartNew();
+        using var process = Process.Start(psi)!;
+        var stdout = process.StandardOutput.ReadToEndAsync();
+        var stderr = process.StandardError.ReadToEndAsync();
+        await process.StandardInput.WriteAsync(stdin);
+        process.StandardInput.Close();
+
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        try
+        {
+            await process.WaitForExitAsync(cts.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            process.Kill(entireProcessTree: true);
+            throw new TimeoutException($"{script} hook did not exit within 30 s");
+        }
+        sw.Stop();
+        return new HookRun(process.ExitCode, await stdout, await stderr, sw.Elapsed);
+    }
+
+    public static bool HasGit => FindOnPath(OperatingSystem.IsWindows() ? "git.exe" : "git") is not null;
+
+    public static Dictionary<string, string> DryRun => new() { ["ATO_DRY_RUN"] = "1" };
+
+    private static string? Existing(string path) => File.Exists(path) ? path : null;
+
+    private static string? FindOnPath(string exe) =>
+        (Environment.GetEnvironmentVariable("PATH") ?? "")
+            .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
+            .Select(dir => Path.Combine(dir, exe))
+            .FirstOrDefault(File.Exists);
+
+    private static string FindRepoRoot()
+    {
+        for (var dir = new DirectoryInfo(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Toper.AgentTeamOffice.slnx"))) return dir.FullName;
+        }
+        throw new InvalidOperationException("Repository root not found");
+    }
+}
+
+/// <summary>
+/// Theory data for one hook script: rows <c>(script)</c>, or <c>(script, fixture)</c> for every fixture when
+/// <see cref="WithFixtures"/> is set. Rows are skipped (not failed) when the script's interpreter is missing.
+/// </summary>
+[AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
+public sealed class HookScriptDataAttribute : DataAttribute
+{
+    private readonly string _script;
+
+    public HookScriptDataAttribute(string script) => _script = script;
+
+    public bool WithFixtures { get; set; }
+
+    /// <summary>Also skip when <c>git</c> is not on PATH.</summary>
+    public bool RequiresGit { get; set; }
+
+    public override string Skip
+    {
+        get => base.Skip
+            ?? (HookScriptRunner.Interpreter(_script) is null ? $"Interpreter for {_script} not available"
+                : RequiresGit && !HookScriptRunner.HasGit ? "git not available"
+                : null)!;
+        set => base.Skip = value;
+    }
+
+    public override IEnumerable<object[]> GetData(MethodInfo testMethod) => WithFixtures
+        ? HookScriptRunner.Fixtures.Select(f => new object[] { _script, f })
+        : [[_script]];
+}

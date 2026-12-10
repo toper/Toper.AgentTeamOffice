@@ -1,0 +1,11 @@
+{
+  "session_id": "sess-sub",
+  "transcript_path": "SECRET_TRANSCRIPT",
+  "cwd": "C:\\Projekty\\sklep\\api",
+  "permission_mode": "default",
+  "hook_event_name": "SubagentStart",
+  "agent_id": "agent-9b1c",
+  "agent_type": "general-purpose",
+  "prompt": "SECRET_PROMPT",
+  "tool_input": { "file_path": "C:\\SECRET_PATH\\x.cs", "command": "SECRET_CMD" }
+}

@@ -12,6 +12,9 @@ public static class ProfileEndpoints
 
     public sealed record CreateKeyRequest(string? Name);
     public sealed record ChangePasswordRequest(string? Current, string? New);
+    public sealed record HookConfigRequest(string? Os, string? Key);
+
+    private static readonly string HooksDir = Path.Combine(AppContext.BaseDirectory, "hooks");
 
     private static int UserId(ClaimsPrincipal p) => int.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -62,6 +65,51 @@ public static class ProfileEndpoints
             return Results.NoContent();
         });
 
+        // The plaintext key comes in the body (never in the URL): the server only stores its hash.
+        group.MapPost("/hook-config", async (HookConfigRequest body, ClaimsPrincipal principal, HttpRequest request,
+            AppDbContext db, OfficeOptions options) =>
+        {
+            if (!HookConfigBuilder.IsSupportedOs(body.Os) || !ApiKeyFormat.TryGetPrefix(body.Key, out var prefix))
+                return Results.BadRequest();
+
+            var userId = UserId(principal);
+            var hash = ApiKeyService.Hash(body.Key!);
+            if (!await db.ApiKeys.AnyAsync(k => k.UserId == userId && k.Prefix == prefix && k.Hash == hash && k.RevokedAt == null))
+                return Results.BadRequest();
+
+            var publicUrl = string.IsNullOrWhiteSpace(options.PublicUrl)
+                ? $"{request.Scheme}://{request.Host}{request.PathBase}"
+                : options.PublicUrl.TrimEnd('/');
+            var scriptUrl = $"{publicUrl}/hooks/{HookConfigBuilder.ScriptFile(body.Os!)}";
+            return Results.Ok(new
+            {
+                SettingsJson = HookConfigBuilder.Build(body.Os!, publicUrl, body.Key!),
+                ScriptUrl = scriptUrl,
+                Instructions = Instructions(body.Os!, scriptUrl),
+            });
+        });
+
+        app.MapGet("/hooks/{file}", (string file) =>
+            file is "ato-hook.ps1" or "ato-hook.sh"
+                ? Results.File(Path.Combine(HooksDir, file), "text/plain; charset=utf-8", file)
+                : Results.NotFound())
+            .RequireAuthorization();
+
         return app;
     }
+
+    private static string[] Instructions(string os, string scriptUrl) => os == HookConfigBuilder.Windows
+        ?
+        [
+            $@"Pobierz skrypt {scriptUrl} i zapisz go jako C:\Users\{HookConfigBuilder.UserPlaceholder}\.claude\hooks\ato-hook.ps1.",
+            $"W poniższym fragmencie JSON zamień {HookConfigBuilder.UserPlaceholder} na nazwę swojego konta Windows.",
+            "Scal fragment z plikiem ~/.claude/settings.json: dopisz zmienne z \"env\" i wpisy z \"hooks\" do istniejących, nie usuwając swoich hooków.",
+            "Uruchom ponownie Claude Code.",
+        ]
+        :
+        [
+            $"Pobierz skrypt {scriptUrl} i zapisz go jako ~/.claude/hooks/ato-hook.sh (wymaga curl oraz jq albo python3).",
+            "Scal fragment z plikiem ~/.claude/settings.json: dopisz zmienne z \"env\" i wpisy z \"hooks\" do istniejących, nie usuwając swoich hooków.",
+            "Uruchom ponownie Claude Code.",
+        ];
 }
