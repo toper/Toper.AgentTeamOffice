@@ -1,0 +1,233 @@
+namespace Toper.AgentTeamOffice.Web.Office;
+
+/// <summary>
+/// Pure in-memory office state: turns hook events into session/subagent state and emits deltas.
+/// No I/O, time is passed explicitly, all access is serialized by a single lock.
+/// Deltas within one call are ordered deterministically: subagent changes first, then the session change.
+/// </summary>
+public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options)
+{
+    private sealed class SessionRec(int userId, string sessionId)
+    {
+        public string Key { get; } = $"{userId}:{sessionId}";
+        public string? Folder, Branch, Title;
+        public string State = ActorState.Idle;
+        public DateTimeOffset LastEventAt;
+
+        public SessionView ToView() => new(Key, userId, sessionId, Folder, Branch, Title, State, LastEventAt);
+    }
+
+    private sealed class SubagentRec(SessionRec session, int userId, string agentId)
+    {
+        public string Key { get; } = $"{session.Key}:{agentId}";
+        public string SessionKey { get; } = session.Key;
+        public string? AgentType;
+        public string State = ActorState.Thinking;
+        public DateTimeOffset LastEventAt;
+
+        public SubagentView ToView() => new(Key, SessionKey, userId, agentId, AgentType, State, LastEventAt);
+    }
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, SessionRec> _sessions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, SubagentRec> _subagents = new(StringComparer.Ordinal);
+
+    public IReadOnlyList<OfficeDelta> Apply(int userId, HookEvent e, DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var deltas = new List<OfficeDelta>();
+            var sessionKey = $"{userId}:{e.SessionId}";
+            var hasAgent = e.AgentId is not null;
+
+            // Events that are not tied to a session never create one.
+            if (e.Event == "SubagentStart" && !hasAgent) return deltas;
+            if (e.Event == "SessionEnd")
+            {
+                if (_sessions.TryGetValue(sessionKey, out var ending))
+                {
+                    RemoveSubagentsOf(sessionKey, deltas);
+                    _sessions.Remove(sessionKey);
+                    deltas.Add(new SessionRemoved(ending.Key));
+                }
+                return deltas;
+            }
+
+            var created = false;
+            if (!_sessions.TryGetValue(sessionKey, out var session))
+            {
+                session = new SessionRec(userId, e.SessionId);
+                _sessions[sessionKey] = session;
+                created = true;
+            }
+            var before = created ? null : session.ToView();
+
+            session.LastEventAt = now;
+            if (!string.IsNullOrEmpty(e.Folder)) session.Folder = e.Folder;
+            if (!string.IsNullOrEmpty(e.Branch)) session.Branch = e.Branch;
+            if (e.Event == "UserPromptSubmit" && !string.IsNullOrEmpty(e.Title)) session.Title = e.Title;
+
+            var sessionLevel = IsSessionLevel(e);
+            if (sessionLevel)
+            {
+                ApplySessionEvent(e, session, deltas);
+            }
+            else if (e.Event == "SubagentStop")
+            {
+                if (hasAgent && _subagents.Remove($"{sessionKey}:{e.AgentId}", out var gone))
+                    deltas.Add(new SubagentRemoved(gone.Key));
+            }
+            else if (hasAgent)
+            {
+                ApplySubagentEvent(e, session, userId, now, deltas);
+            }
+            else
+            {
+                ApplyTargetState(e, ref session.State);
+            }
+
+            if (before is null || Differs(before, session.ToView()))
+                deltas.Add(new SessionUpdated(session.ToView()));
+            return deltas;
+        }
+    }
+
+    public IReadOnlyList<OfficeDelta> Expire(DateTimeOffset now)
+    {
+        lock (_gate)
+        {
+            var deltas = new List<OfficeDelta>();
+            var active = TimeSpan.FromMinutes(options.ActiveTimeoutMinutes);
+            var idle = TimeSpan.FromMinutes(options.IdleTimeoutMinutes);
+            var subagent = TimeSpan.FromMinutes(options.SubagentTimeoutMinutes);
+
+            foreach (var session in _sessions.Values.OrderBy(s => s.Key, StringComparer.Ordinal).ToList())
+            {
+                var age = now - session.LastEventAt;
+                var removeSession = session.State == ActorState.Idle && age >= idle;
+
+                foreach (var sub in SubagentsOf(session.Key))
+                {
+                    if (removeSession || now - sub.LastEventAt >= subagent)
+                    {
+                        _subagents.Remove(sub.Key);
+                        deltas.Add(new SubagentRemoved(sub.Key));
+                    }
+                }
+
+                if (removeSession)
+                {
+                    _sessions.Remove(session.Key);
+                    deltas.Add(new SessionRemoved(session.Key));
+                }
+                else if (session.State != ActorState.Idle && age >= active)
+                {
+                    session.State = ActorState.Idle;
+                    deltas.Add(new SessionUpdated(session.ToView()));
+                }
+            }
+            return deltas;
+        }
+    }
+
+    public IReadOnlyList<OfficeDelta> RemoveUser(int userId)
+    {
+        lock (_gate)
+        {
+            var deltas = new List<OfficeDelta>();
+            foreach (var session in _sessions.Values.Where(s => s.ToView().UserId == userId)
+                         .OrderBy(s => s.Key, StringComparer.Ordinal).ToList())
+            {
+                RemoveSubagentsOf(session.Key, deltas);
+                _sessions.Remove(session.Key);
+                deltas.Add(new SessionRemoved(session.Key));
+            }
+            return deltas;
+        }
+    }
+
+    public (IReadOnlyList<SessionView>, IReadOnlyList<SubagentView>) Live()
+    {
+        lock (_gate)
+        {
+            return (
+                _sessions.Values.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.ToView()).ToList(),
+                _subagents.Values.OrderBy(s => s.Key, StringComparer.Ordinal).Select(s => s.ToView()).ToList());
+        }
+    }
+
+    // Stop / SessionStart / idle_prompt are session-level even when the event carries an AgentId.
+    private static bool IsSessionLevel(HookEvent e) =>
+        e.Event is "SessionStart" or "Stop"
+        || (e.Event == "Notification" && e.NotificationType == "idle_prompt");
+
+    private void ApplySessionEvent(HookEvent e, SessionRec session, List<OfficeDelta> deltas)
+    {
+        session.State = ActorState.Idle;
+        if (e.Event != "SessionStart") RemoveSubagentsOf(session.Key, deltas);
+    }
+
+    private void ApplySubagentEvent(HookEvent e, SessionRec session, int userId, DateTimeOffset now, List<OfficeDelta> deltas)
+    {
+        var key = $"{session.Key}:{e.AgentId}";
+        var created = !_subagents.TryGetValue(key, out var sub);
+        if (created)
+        {
+            sub = new SubagentRec(session, userId, e.AgentId!);
+            _subagents[key] = sub;
+        }
+        var before = created ? null : sub!.ToView();
+
+        sub!.LastEventAt = now;
+        if (!string.IsNullOrEmpty(e.AgentType)) sub.AgentType = e.AgentType;
+        ApplyTargetState(e, ref sub.State);
+
+        if (before is null || Differs(before, sub.ToView()))
+            deltas.Add(new SubagentUpdated(sub.ToView()));
+    }
+
+    private void ApplyTargetState(HookEvent e, ref string state)
+    {
+        switch (e.Event)
+        {
+            case "UserPromptSubmit":
+            case "PostToolUse":
+            case "PostToolUseFailure":
+            case "SubagentStart":
+                state = ActorState.Thinking;
+                break;
+            case "PreToolUse":
+                switch (classifier.Classify(e.Tool))
+                {
+                    case ToolActivity.Library: state = ActorState.Library; break;
+                    case ToolActivity.Computer: state = ActorState.Computer; break;
+                }
+                break;
+            case "PermissionRequest":
+                state = ActorState.Waiting;
+                break;
+            case "Notification" when e.NotificationType == "permission_prompt":
+                state = ActorState.Waiting;
+                break;
+        }
+    }
+
+    private void RemoveSubagentsOf(string sessionKey, List<OfficeDelta> deltas)
+    {
+        foreach (var sub in SubagentsOf(sessionKey))
+        {
+            _subagents.Remove(sub.Key);
+            deltas.Add(new SubagentRemoved(sub.Key));
+        }
+    }
+
+    private List<SubagentRec> SubagentsOf(string sessionKey) =>
+        _subagents.Values.Where(s => s.SessionKey == sessionKey)
+            .OrderBy(s => s.Key, StringComparer.Ordinal).ToList();
+
+    private static bool Differs(SessionView a, SessionView b) =>
+        a with { LastEventAt = default } != b with { LastEventAt = default };
+
+    private static bool Differs(SubagentView a, SubagentView b) =>
+        a with { LastEventAt = default } != b with { LastEventAt = default };
+}
