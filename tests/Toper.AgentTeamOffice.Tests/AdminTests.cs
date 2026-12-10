@@ -285,6 +285,35 @@ public class AdminTests
     }
 
     [Fact]
+    public async Task Reactivated_user_can_ingest_again()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await CreateAsync(admin, NewUser("ala", desk: 2));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Update(desk: 2, isActive: false))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Update(desk: 2, isActive: true))).StatusCode);
+        var ingest = await IngestClientAsync(app, id); // old keys were revoked on deactivation
+        Assert.Equal(HttpStatusCode.Accepted, (await ingest.PostAsync(IngestUrl, Body(ReadEvent))).StatusCode);
+
+        Assert.Contains(app.Services.GetRequiredService<OfficeState>().Live().Item1, s => s.UserId == id);
+    }
+
+    [Fact]
+    public async Task Active_user_without_desk_still_ingests()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await CreateAsync(admin, NewUser("ala", desk: 2));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Update(desk: null))).StatusCode);
+
+        var ingest = await IngestClientAsync(app, id);
+        Assert.Equal(HttpStatusCode.Accepted, (await ingest.PostAsync(IngestUrl, Body(ReadEvent))).StatusCode);
+
+        Assert.Contains(app.Services.GetRequiredService<OfficeState>().Live().Item1, s => s.UserId == id);
+    }
+
+    [Fact]
     public async Task Editing_visible_user_broadcasts_userUpdated()
     {
         var (app, admin) = await SetupAsync();

@@ -111,6 +111,9 @@ public static partial class AdminEndpoints
             {
                 deltas.Add(new UserUpdated(view));
             }
+            // RemoveUser blocks late events of the user; only a deactivated user stays blocked
+            // (reactivation, or an active user losing the desk, must not drop their events).
+            if (body.IsActive) state.Unblock(id);
             sink.Publish(deltas);
             return Results.NoContent();
         });
