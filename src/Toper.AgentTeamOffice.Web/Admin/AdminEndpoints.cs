@@ -29,6 +29,13 @@ public static partial class AdminEndpoints
         && color is not null && ColorPattern().IsMatch(color)
         && (desk is null || (desk >= 1 && desk <= options.DeskCount));
 
+    private static IEnumerable<OfficeDelta> LiveDeltasOf(OfficeState state, int userId)
+    {
+        var (sessions, subagents) = state.Live();
+        foreach (var s in sessions.Where(s => s.UserId == userId)) yield return new SessionUpdated(s);
+        foreach (var s in subagents.Where(s => s.UserId == userId)) yield return new SubagentUpdated(s);
+    }
+
     public static IEndpointRouteBuilder MapAdminEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/admin").RequireAuthorization(AuthEndpoints.AdminPolicy);
@@ -113,6 +120,8 @@ public static partial class AdminEndpoints
             else if (directory.Find(id) is { } view)
             {
                 deltas.Add(new UserUpdated(view));
+                // Clients dropped this user's sessions while the user was invisible: send them now.
+                if (!visibleBefore) deltas.AddRange(LiveDeltasOf(state, id));
             }
             // RemoveUser blocks late events of the user; only a deactivated user stays blocked
             // (reactivation, or an active user losing the desk, must not drop their events).

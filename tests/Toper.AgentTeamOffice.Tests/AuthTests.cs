@@ -11,7 +11,7 @@ public class AuthTests
     private static TestApp NewApp() => new(new Dictionary<string, string?>
     {
         ["ATO_ADMIN_LOGIN"] = "admin",
-        ["ATO_ADMIN_PASSWORD"] = "Haslo123!",
+        ["ATO_ADMIN_PASSWORD"] = "Haslo1234!",
     });
 
     private static Task<HttpResponseMessage> Login(HttpClient c, string login, string password) =>
@@ -23,7 +23,7 @@ public class AuthTests
         using var app = NewApp();
         var client = app.CreateHttpsClient();
 
-        var login = await Login(client, "admin", "Haslo123!");
+        var login = await Login(client, "admin", "Haslo1234!");
         Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
 
         var me = await client.GetFromJsonAsync<JsonElement>("/api/auth/me");
@@ -74,7 +74,7 @@ public class AuthTests
     {
         using var app = NewApp();
         var client = app.CreateHttpsClient();
-        Assert.Equal(HttpStatusCode.NoContent, (await Login(client, "admin", "Haslo123!")).StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, (await Login(client, "admin", "Haslo1234!")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
 
         using (var scope = app.Services.CreateScope())
@@ -115,5 +115,16 @@ public class AuthTests
         var response = await client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Hub_negotiate_without_cookie_returns_401_not_redirect()
+    {
+        using var app = NewApp();
+        var client = app.CreateClient(new() { BaseAddress = new Uri("https://localhost"), AllowAutoRedirect = false });
+
+        var response = await client.PostAsync("/hubs/office/negotiate?negotiateVersion=1", null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 }

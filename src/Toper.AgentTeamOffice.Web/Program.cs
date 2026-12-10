@@ -1,4 +1,7 @@
 using System.Net;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
@@ -12,11 +15,16 @@ using Toper.AgentTeamOffice.Web.Profile;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton(sp => OfficeOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
+builder.Services.AddSingleton(sp => OfficeOptions.FromConfiguration(
+    sp.GetRequiredService<IConfiguration>(), sp.GetRequiredService<ILoggerFactory>().CreateLogger<OfficeOptions>()));
 builder.Services.AddSingleton(TimeProvider.System);
 // Behind a reverse proxy: trust X-Forwarded-For/Proto only from ATO_KNOWN_PROXIES (IPs and CIDRs; default: loopback only).
 builder.Services.AddOptions<ForwardedHeadersOptions>().Configure<OfficeOptions>(ConfigureForwardedHeaders);
 builder.Services.AddHealthChecks();
+// Cookie keys live in the data volume, so a redeploy does not log everyone out.
+builder.Services.AddDataProtection().SetApplicationName("Toper.AgentTeamOffice");
+builder.Services.AddOptions<KeyManagementOptions>().Configure<OfficeOptions, ILoggerFactory>((keys, office, loggers) =>
+    keys.XmlRepository = new FileSystemXmlRepository(new DirectoryInfo(Path.Combine(office.DataDir, "dp-keys")), loggers));
 builder.Services.AddDbContext<AppDbContext>((sp, o) =>
     o.UseSqlite(AppDbContext.ConnectionString(sp.GetRequiredService<OfficeOptions>().DataDir)));
 builder.Services.AddOfficeAuth();
@@ -39,7 +47,8 @@ await using (var scope = app.Services.CreateAsyncScope())
     Directory.CreateDirectory(options.DataDir);
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
     await db.Database.MigrateAsync();
-    await AdminSeeder.SeedAsync(db, options, scope.ServiceProvider.GetRequiredService<TimeProvider>());
+    await AdminSeeder.SeedAsync(db, options, scope.ServiceProvider.GetRequiredService<TimeProvider>(),
+        scope.ServiceProvider.GetRequiredService<Microsoft.AspNetCore.Identity.IPasswordHasher<User>>());
 }
 await app.Services.GetRequiredService<UserDirectory>().ReloadAsync();
 

@@ -39,10 +39,11 @@ public static class AuthEndpoints
         return services;
     }
 
-    // API and hook-script paths answer with a status code; only page navigation is redirected.
+    // API, hub and hook-script paths answer with a status code; only page navigation is redirected.
     private static Task Status(RedirectContext<CookieAuthenticationOptions> ctx, int code)
     {
-        if (ctx.Request.Path.StartsWithSegments("/api") || ctx.Request.Path.StartsWithSegments("/hooks"))
+        var path = ctx.Request.Path;
+        if (path.StartsWithSegments("/api") || path.StartsWithSegments("/hubs") || path.StartsWithSegments("/hooks"))
         {
             ctx.Response.StatusCode = code;
             return Task.CompletedTask;

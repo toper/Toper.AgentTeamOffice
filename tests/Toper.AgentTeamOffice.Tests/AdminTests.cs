@@ -333,6 +333,28 @@ public class AdminTests
     }
 
     [Fact]
+    public async Task User_becoming_visible_broadcasts_their_live_sessions_and_subagents()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var id = await CreateAsync(admin, NewUser("ala")); // no desk: active but not visible in the office
+        var ingest = await IngestClientAsync(app, id);
+        Assert.Equal(HttpStatusCode.Accepted, (await ingest.PostAsync(IngestUrl, Body(ReadEvent))).StatusCode);
+        Assert.Equal(HttpStatusCode.Accepted, (await ingest.PostAsync(IngestUrl,
+            Body("""{"protocol":1,"event":"PreToolUse","sessionId":"s1","agentId":"a1","tool":"Grep"}"""))).StatusCode);
+        // The ingest deltas go out now, while the user is invisible, so they are dropped.
+        await app.Services.GetRequiredService<OfficeBroadcaster>().FlushAsync();
+        var (connection, ch) = await ConnectHubAsync(app, "userUpdated", "sessionUpdated", "subagentUpdated");
+        await using var _c = connection;
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/api/admin/users/{id}", Update(desk: 3))).StatusCode);
+
+        Assert.Equal(id, (await NextAsync(ch["userUpdated"], app)).GetProperty("id").GetInt32());
+        Assert.Equal($"{id}:s1", (await NextAsync(ch["sessionUpdated"], app)).GetProperty("key").GetString());
+        Assert.Equal($"{id}:s1:a1", (await NextAsync(ch["subagentUpdated"], app)).GetProperty("key").GetString());
+    }
+
+    [Fact]
     public async Task Editing_visible_user_broadcasts_userUpdated()
     {
         var (app, admin) = await SetupAsync();

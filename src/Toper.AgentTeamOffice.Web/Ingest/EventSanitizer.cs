@@ -27,10 +27,14 @@ public static class EventSanitizer
             Clean(dto.AgentType, MaxText),
             Clean(dto.Tool, MaxText),
             Clean(dto.NotificationType, MaxText),
-            Clean(dto.Folder, MaxText),
+            Clean(LastSegment(dto.Folder), MaxText),
             Clean(dto.Branch, MaxText),
             Clean(dto.Title, MaxText));
     }
+
+    // Only the last folder name may be stored, even if a client sends a whole path.
+    private static string? LastSegment(string? path) =>
+        path?.Split(['/', '\\'], StringSplitOptions.RemoveEmptyEntries).LastOrDefault();
 
     private static string? Clean(string? value, int max)
     {

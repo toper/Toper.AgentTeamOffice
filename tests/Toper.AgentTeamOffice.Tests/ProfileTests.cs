@@ -99,4 +99,16 @@ public class ProfileTests
         Assert.Equal(HttpStatusCode.NoContent,
             (await fresh.PostAsJsonAsync("/api/auth/login", new { login = TestUsers.AdminLogin, password = "NoweHaslo1234" })).StatusCode);
     }
+
+    [Fact]
+    public async Task Change_password_rejects_password_over_max_length()
+    {
+        using var app = TestUsers.NewApp();
+        var client = await TestUsers.LoggedInClientAsync(app, TestUsers.AdminLogin, TestUsers.AdminPassword);
+
+        var tooLong = await client.PostAsJsonAsync("/api/profile/password",
+            new { current = TestUsers.AdminPassword, @new = new string('x', Toper.AgentTeamOffice.Web.Admin.AdminEndpoints.MaxPasswordLength + 1) });
+
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
 }

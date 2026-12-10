@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Toper.AgentTeamOffice.Web;
 
 namespace Toper.AgentTeamOffice.Tests;
@@ -35,5 +36,65 @@ public class OfficeOptionsTests
         Assert.Equal("/data", options.DataDir);
         Assert.Empty(options.KnownProxies);
         Assert.Null(options.AdminLogin);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-5")]
+    public void Non_positive_numbers_fall_back_to_defaults_with_a_warning(string value)
+    {
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ATO_DESK_COUNT"] = value,
+            ["ATO_ACTIVE_TIMEOUT_MINUTES"] = value,
+            ["ATO_IDLE_TIMEOUT_MINUTES"] = value,
+            ["ATO_SUBAGENT_TIMEOUT_MINUTES"] = value,
+            ["ATO_INGEST_PER_KEY_PER_SECOND"] = value,
+        }).Build();
+        var logger = new ListLogger();
+
+        var options = OfficeOptions.FromConfiguration(config, logger);
+
+        Assert.Equal(12, options.DeskCount);
+        Assert.Equal(10, options.ActiveTimeoutMinutes);
+        Assert.Equal(30, options.IdleTimeoutMinutes);
+        Assert.Equal(10, options.SubagentTimeoutMinutes);
+        Assert.Equal(20, options.IngestPerKeyPerSecond);
+        Assert.Equal(5, logger.Warnings.Count);
+        Assert.Contains(logger.Warnings, w => w.Contains("ATO_INGEST_PER_KEY_PER_SECOND"));
+    }
+
+    [Fact]
+    public async Task Zero_ingest_rate_does_not_break_ingest()
+    {
+        using var app = new TestApp(new Dictionary<string, string?>
+        {
+            ["ATO_ADMIN_LOGIN"] = TestUsers.AdminLogin,
+            ["ATO_ADMIN_PASSWORD"] = TestUsers.AdminPassword,
+            ["ATO_INGEST_PER_KEY_PER_SECOND"] = "0",
+        });
+        var (_, key) = await app.Services.GetRequiredService<Toper.AgentTeamOffice.Web.Auth.ApiKeyService>()
+            .CreateAsync(TestUsers.AdminId(app), "laptop");
+        var client = app.CreateHttpsClient();
+        client.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", key);
+
+        var response = await client.PostAsync("/api/v1/events", new StringContent(
+            """{"protocol":1,"event":"SessionStart","sessionId":"s1"}""", System.Text.Encoding.UTF8, "application/json"));
+
+        Assert.Equal(System.Net.HttpStatusCode.Accepted, response.StatusCode);
+    }
+
+    private sealed class ListLogger : ILogger
+    {
+        public List<string> Warnings { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Warning) Warnings.Add(formatter(state, exception));
+        }
     }
 }
