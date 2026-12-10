@@ -9,7 +9,7 @@ namespace Toper.AgentTeamOffice.Tests;
 
 /// <summary>
 /// Test host: temp ATO_DATA_DIR, Development environment by default, overridable
-/// configuration (ATO_*/VT_* keys), FakeTimeProvider and an https://localhost client.
+/// configuration (ATO_* keys), FakeTimeProvider and an https://localhost client.
 /// </summary>
 public sealed class TestApp : WebApplicationFactory<Program>
 {
