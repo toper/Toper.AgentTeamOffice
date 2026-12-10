@@ -22,6 +22,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <None Update="HookFixtures\*.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Toper.AgentTeamOffice.Web\Toper.AgentTeamOffice.Web.csproj" />
   </ItemGroup>
 

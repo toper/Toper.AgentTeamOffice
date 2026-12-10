@@ -12,6 +12,9 @@ public static class ProfileEndpoints
 
     public sealed record CreateKeyRequest(string? Name);
     public sealed record ChangePasswordRequest(string? Current, string? New);
+    public sealed record HookConfigRequest(string? Os, string? Key);
+
+    private static readonly string HooksDir = Path.Combine(AppContext.BaseDirectory, "hooks");
 
     private static int UserId(ClaimsPrincipal p) => int.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
@@ -62,6 +65,75 @@ public static class ProfileEndpoints
             return Results.NoContent();
         });
 
+        // The plaintext key comes in the body (never in the URL): the server only stores its hash.
+        group.MapPost("/hook-config", async (HookConfigRequest body, ClaimsPrincipal principal, HttpRequest request,
+            AppDbContext db, OfficeOptions options) =>
+        {
+            if (!HookConfigBuilder.IsSupportedOs(body.Os) || !ApiKeyFormat.TryGetPrefix(body.Key, out var prefix))
+                return Results.BadRequest();
+
+            var userId = UserId(principal);
+            var hash = ApiKeyService.Hash(body.Key!);
+            if (!await db.ApiKeys.AnyAsync(k => k.UserId == userId && k.Prefix == prefix && k.Hash == hash && k.RevokedAt == null))
+                return Results.BadRequest();
+
+            var publicUrlConfigured = !string.IsNullOrWhiteSpace(options.PublicUrl);
+            var publicUrl = publicUrlConfigured
+                ? options.PublicUrl!.TrimEnd('/')
+                : $"{request.Scheme}://{request.Host}{request.PathBase}";
+            var scriptUrl = $"{publicUrl}/hooks/{HookConfigBuilder.ScriptFile(body.Os!)}";
+            return Results.Ok(new
+            {
+                SettingsJson = HookConfigBuilder.Build(body.Os!, publicUrl, body.Key!),
+                ScriptUrl = scriptUrl,
+                Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured, IsInsecureRemote(publicUrl)),
+            });
+        });
+
+        app.MapGet("/hooks/{file}", (string file) =>
+            file is "ato-hook.ps1" or "ato-hook.sh"
+                ? Results.File(Path.Combine(HooksDir, file), "text/plain; charset=utf-8", file)
+                : Results.NotFound())
+            .RequireAuthorization();
+
         return app;
     }
+
+    public const string PublicUrlWarning =
+        "Uwaga: na serwerze nie ustawiono ATO_PUBLIC_URL, więc ATO_URL wzięto z adresu tego zapytania. "
+        + "W produkcji administrator musi ustawić ATO_PUBLIC_URL na adres https biura, inaczej klucz może być wysyłany otwartym tekstem.";
+
+    public const string InsecureUrlWarning =
+        "Uwaga: adres biura (ATO_URL) nie jest https, więc klucz API byłby wysyłany nieszyfrowanym HTTP. "
+        + "Ustaw ATO_PUBLIC_URL na adres https biura (http jest akceptowalne tylko dla localhost).";
+
+    // Cleartext is fine only for loopback (local dev); any other non-https host would expose the Bearer key.
+    private static bool IsInsecureRemote(string url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme != Uri.UriSchemeHttps
+        && !uri.IsLoopback;
+
+    private static string[] Instructions(string os, string scriptUrl, bool publicUrlConfigured, bool insecure)
+    {
+        var steps = InstallSteps(os, scriptUrl);
+        var warnings = new List<string>();
+        if (insecure) warnings.Add(InsecureUrlWarning);
+        if (!publicUrlConfigured) warnings.Add(PublicUrlWarning);
+        return [.. warnings, .. steps];
+    }
+
+    private static string[] InstallSteps(string os, string scriptUrl) => os == HookConfigBuilder.Windows
+        ?
+        [
+            $@"Pobierz skrypt {scriptUrl} i zapisz go jako C:\Users\{HookConfigBuilder.UserPlaceholder}\.claude\hooks\ato-hook.ps1.",
+            $"W poniższym fragmencie JSON zamień {HookConfigBuilder.UserPlaceholder} na nazwę swojego konta Windows.",
+            "Scal fragment z plikiem ~/.claude/settings.json: dopisz zmienne z \"env\" i wpisy z \"hooks\" do istniejących, nie usuwając swoich hooków.",
+            "Uruchom ponownie Claude Code.",
+        ]
+        :
+        [
+            $"Pobierz skrypt {scriptUrl} i zapisz go jako ~/.claude/hooks/ato-hook.sh (wymaga curl oraz jq albo python3).",
+            "Scal fragment z plikiem ~/.claude/settings.json: dopisz zmienne z \"env\" i wpisy z \"hooks\" do istniejących, nie usuwając swoich hooków.",
+            "Uruchom ponownie Claude Code.",
+        ];
 }

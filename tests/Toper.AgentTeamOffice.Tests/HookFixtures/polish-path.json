@@ -1,0 +1,9 @@
+{
+  "session_id": "sess-polish",
+  "transcript_path": "SECRET_TRANSCRIPT",
+  "cwd": "C:\\Projekty\\Zażółć gęślą\\api\\",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "SECRET_PROMPT",
+  "tool_input": { "file_path": "C:\\SECRET_PATH\\x.cs", "command": "SECRET_CMD" }
+}
