@@ -1,0 +1,126 @@
+<script setup lang="ts">
+import { onMounted, reactive, ref } from 'vue'
+import { HttpError } from '../api/http'
+import { changePassword, listMyKeys, revokeMyKey } from '../api/profile'
+import type { ApiKeyView } from '../api/types'
+import NewKeyModal from '../components/NewKeyModal.vue'
+import { formatDateTime, keyStatus } from '../keys'
+import { passwordChangeErrors, validatePasswordChange, type PasswordChangeErrors } from '../profile/profileLogic'
+import { useAuthStore } from '../stores/auth'
+
+const auth = useAuthStore()
+
+const keys = ref<ApiKeyView[]>([])
+const keysError = ref('')
+const showNewKey = ref(false)
+
+async function loadKeys() {
+  keysError.value = ''
+  try {
+    keys.value = await listMyKeys()
+  } catch {
+    keysError.value = 'Nie udało się wczytać kluczy.'
+  }
+}
+
+async function revoke(k: ApiKeyView) {
+  if (!confirm(`Unieważnić klucz „${k.name}”? Hooki używające go przestaną działać.`)) return
+  try {
+    await revokeMyKey(k.id)
+  } catch {
+    keysError.value = 'Nie udało się unieważnić klucza.'
+  }
+  await loadKeys()
+}
+
+const password = reactive({ current: '', next: '', repeat: '' })
+const passwordErrors = ref<PasswordChangeErrors>({})
+const passwordDone = ref(false)
+const passwordBusy = ref(false)
+
+async function submitPassword() {
+  passwordDone.value = false
+  passwordErrors.value = validatePasswordChange(password)
+  if (Object.keys(passwordErrors.value).length > 0) return
+  passwordBusy.value = true
+  try {
+    await changePassword(password.current, password.next)
+    Object.assign(password, { current: '', next: '', repeat: '' })
+    passwordDone.value = true
+  } catch (e) {
+    passwordErrors.value = passwordChangeErrors(e instanceof HttpError ? e.status : 0)
+  } finally {
+    passwordBusy.value = false
+  }
+}
+
+onMounted(loadKeys)
+</script>
+
+<template>
+  <main class="page">
+    <h1>Mój profil</h1>
+    <p class="muted">
+      {{ auth.me?.displayName }} ({{ auth.me?.login }}) ·
+      {{ auth.me?.desk ? `biurko ${auth.me.desk}` : 'bez biurka – nie pojawisz się w biurze' }}
+    </p>
+
+    <section>
+      <h2>Klucze API</h2>
+      <p class="muted">Klucz pozwala hookom Claude Code na Twoim komputerze wysyłać zdarzenia do biura.</p>
+      <p v-if="keysError" class="error" role="alert">{{ keysError }}</p>
+      <table v-if="keys.length > 0">
+        <thead>
+          <tr>
+            <th>Nazwa</th>
+            <th>Prefiks</th>
+            <th>Utworzony</th>
+            <th>Ostatnio użyty</th>
+            <th>Status</th>
+            <th />
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="k in keys" :key="k.id">
+            <td>{{ k.name }}</td>
+            <td><code>{{ k.prefix }}</code></td>
+            <td>{{ formatDateTime(k.createdAt) }}</td>
+            <td>{{ formatDateTime(k.lastUsedAt) }}</td>
+            <td>{{ keyStatus(k) }}</td>
+            <td>
+              <button v-if="k.revokedAt === null" type="button" @click="revoke(k)">Unieważnij</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+      <p v-else class="muted">Nie masz jeszcze żadnego klucza.</p>
+      <p><button type="button" @click="showNewKey = true">Nowy klucz</button></p>
+    </section>
+
+    <section>
+      <h2>Zmiana hasła</h2>
+      <form class="stack" novalidate @submit.prevent="submitPassword">
+        <label>
+          Obecne hasło
+          <input v-model="password.current" type="password" autocomplete="current-password" />
+          <span v-if="passwordErrors.current" class="field-error">{{ passwordErrors.current }}</span>
+        </label>
+        <label>
+          Nowe hasło
+          <input v-model="password.next" type="password" autocomplete="new-password" />
+          <span v-if="passwordErrors.next" class="field-error">{{ passwordErrors.next }}</span>
+        </label>
+        <label>
+          Powtórz nowe hasło
+          <input v-model="password.repeat" type="password" autocomplete="new-password" />
+          <span v-if="passwordErrors.repeat" class="field-error">{{ passwordErrors.repeat }}</span>
+        </label>
+        <p v-if="passwordErrors.form" class="error" role="alert">{{ passwordErrors.form }}</p>
+        <p v-if="passwordDone" class="muted" aria-live="polite">Hasło zostało zmienione.</p>
+        <div><button type="submit" :disabled="passwordBusy">Zmień hasło</button></div>
+      </form>
+    </section>
+
+    <NewKeyModal v-if="showNewKey" @created="loadKeys" @close="showNewKey = false" />
+  </main>
+</template>

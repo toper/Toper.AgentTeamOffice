@@ -53,6 +53,7 @@ export function connectOffice(store: OfficeStore, onLost: () => Promise<void> | 
   connection.onreconnecting(() => (store.connection = 'connecting'))
   connection.onreconnected(() => (store.connection = 'online'))
   connection.onclose(async () => {
+    if (stopped) return // Deliberate stop (view left, logout): not a lost connection.
     await lost()
     if (!stopped) await start()
   })

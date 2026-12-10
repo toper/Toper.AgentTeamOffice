@@ -1,8 +1,9 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { defineComponent, h } from 'vue'
 import { authGuard } from './routerGuard'
 import LoginView from './views/LoginView.vue'
 import OfficeView from './views/OfficeView.vue'
+import ProfileView from './views/ProfileView.vue'
+import AdminView from './views/AdminView.vue'
 
 declare module 'vue-router' {
   interface RouteMeta {
@@ -11,16 +12,13 @@ declare module 'vue-router' {
   }
 }
 
-// Placeholder until the profile and admin views exist.
-const Soon = defineComponent({ render: () => h('p', 'Wkrótce.') })
-
 export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: LoginView, meta: { public: true } },
     { path: '/', component: OfficeView },
-    { path: '/profile', component: Soon },
-    { path: '/admin', component: Soon, meta: { admin: true } },
+    { path: '/profile', component: ProfileView },
+    { path: '/admin', component: AdminView, meta: { admin: true } },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

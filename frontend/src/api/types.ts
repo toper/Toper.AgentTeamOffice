@@ -68,3 +68,48 @@ export interface Me {
   desk: number | null
   isAdmin: boolean
 }
+
+/** GET /api/profile/keys (one item) */
+export interface ApiKeyView {
+  id: number
+  name: string
+  prefix: string
+  createdAt: string
+  lastUsedAt: string | null
+  revokedAt: string | null
+}
+
+/** POST /api/profile/keys: the plaintext key is returned only here, once. */
+export interface CreatedKey {
+  id: number
+  name: string
+  prefix: string
+  key: string
+}
+
+export type HookOs = 'windows' | 'unix'
+
+/** POST /api/profile/hook-config */
+export interface HookConfig {
+  settingsJson: string
+  scriptUrl: string
+  instructions: string[]
+}
+
+/** GET /api/admin/users (one item) */
+export interface AdminUser {
+  id: number
+  login: string
+  displayName: string
+  color: string
+  desk: number | null
+  isAdmin: boolean
+  isActive: boolean
+  keyCount: number
+}
+
+/** GET /api/admin/keys (one item) */
+export interface AdminKey extends ApiKeyView {
+  userId: number
+  userDisplayName: string
+}
