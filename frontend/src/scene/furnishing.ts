@@ -19,6 +19,8 @@ export const PALETTE = {
   background: '#e9ebee',
   /** Canvas clear colour in the dark theme (the room itself keeps its colours). */
   backgroundDark: '#0b2233',
+  /** Canvas clear colour in the dark theme (the room itself keeps its colours). */
+  backgroundDark: '#0b2233',
   carpet: '#8a8d91',
   carpetStripe: '#83868a',
   wall: '#e2e4e7',
