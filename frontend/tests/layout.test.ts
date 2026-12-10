@@ -62,9 +62,23 @@ describe('computeLayout', () => {
       expect(kitchen.max[0]).toBeLessThanOrEqual(room.width / 2)
       expect(kitchen.min[1]).toBeGreaterThanOrEqual(-room.depth / 2)
       expect(kitchen.max[1]).toBeLessThanOrEqual(room.depth / 2)
+      const EPS = 1e-9 // extents are sums of rounded coordinates and half-sizes
       const inKitchen = ([x, z]: Point) =>
-        x >= kitchen.min[0] && x <= kitchen.max[0] && z >= kitchen.min[1] && z <= kitchen.max[1]
+        x >= kitchen.min[0] - EPS && x <= kitchen.max[0] + EPS && z >= kitchen.min[1] - EPS && z <= kitchen.max[1] + EPS
       for (const p of [kitchen.table, kitchen.counter, ...kitchen.chairs]) expect(inKitchen(p)).toBe(true)
+      // Item extents: centres inflated by approximate model half-sizes (counter turned +-90 deg, ~2 long).
+      const items: Rect[] = [
+        rect(kitchen.table, 0.7, 0.7, 0.7, 0.7),
+        rect(kitchen.counter, 0.4, 0.4, 1, 1),
+        ...kitchen.chairs.map(c => rect(c, 0.3, 0.3, 0.3, 0.3)),
+      ]
+      for (const r of items) {
+        expect(inKitchen(r.min) && inKitchen(r.max)).toBe(true)
+        expect(Math.abs(r.min[0])).toBeLessThanOrEqual(room.width / 2 + EPS)
+        expect(Math.abs(r.max[0])).toBeLessThanOrEqual(room.width / 2 + EPS)
+        expect(Math.abs(r.min[1])).toBeLessThanOrEqual(room.depth / 2 + EPS)
+        expect(Math.abs(r.max[1])).toBeLessThanOrEqual(room.depth / 2 + EPS)
+      }
     }
   })
 

@@ -10,7 +10,7 @@
 
 <br>
 
-![Status](https://img.shields.io/badge/status-w_budowie_(10%2F13)-f59e0b?style=flat-square)
+![Status](https://img.shields.io/badge/status-w_budowie_(11%2F13)-f59e0b?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?style=flat-square&logo=vuedotjs&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-izometria-000000?style=flat-square&logo=threedotjs&logoColor=white)
@@ -143,7 +143,7 @@ flowchart LR
 
 ## 🗺️ Plan prac
 
-Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo, na razie w formie listy). Następne: **scena 3D**, potem **postacie** i **wdrożenie**.
+Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo) oraz **scena 3D biura**. Następne: **postacie** i **wdrożenie**.
 
 Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 
@@ -160,8 +160,8 @@ Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 | 8 | Skrypty hooka z allowlistą (PowerShell, bash) i generator konfiguracji | ✅ | [#9](https://github.com/toper/Toper.AgentTeamOffice/pull/9) |
 | 9 | Frontend: szkielet Vue 3, logowanie, magazyn biura na żywo | ✅ | [#10](https://github.com/toper/Toper.AgentTeamOffice/pull/10) |
 | 10 | Widoki „Mój profil” i „Admin” | ✅ | [#11](https://github.com/toper/Toper.AgentTeamOffice/pull/11) |
-| 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ⏳ następne | – |
-| 12 | Postacie na żywo i animacje stanów | ⬜ | – |
+| 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ✅ | [#12](https://github.com/toper/Toper.AgentTeamOffice/pull/12) |
+| 12 | Postacie na żywo i animacje stanów | ⏳ następne | – |
 | 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ⬜ | – |
 
 ## 📖 Dokumentacja

@@ -99,6 +99,10 @@ function normalise(gltf: GLTF): ModelTemplate {
 
 const character = (name: CharacterName) => loadModel(`${MODELS_URL}/characters/character-${name}.glb`)
 
+/**
+ * Recoloured material clones per template material and colour. They live as long as the shared
+ * templates (module lifetime) and are shared by all instances, so OfficeScene must never dispose them.
+ */
 const tintedCache = new Map<Material, Map<string, Material>>()
 
 function tinted(material: Material, recolor: Recolor): Material {
@@ -134,7 +138,7 @@ export function loadAssets(): Promise<OfficeAssets> {
     assetsPromise = Promise.all([
       ...names.map(n => loadModel(`${MODELS_URL}/furniture/${FURNITURE[n]}.glb`)),
       character(CHARACTERS[0]),
-    ]).then(([...loaded]) => {
+    ]).then(loaded => {
       const furniture = {} as Record<FurnitureName, ModelTemplate>
       names.forEach((n, i) => (furniture[n] = loaded[i]))
       return {

@@ -85,7 +85,8 @@ function place(origin: Point, local: Point, facing: number): Point {
 
 /**
  * Pure office plan: rows of up to four desks, a library (row of cabinets) along the back wall (-z),
- * the door on the opposite (front, +z) edge and a coffee corner in the front-right corner. The room widens up to four desks, then grows in depth row by row.
+ * the door on the opposite (front, +z) edge and a coffee corner in the front-right corner. The room widens up to four desks, then grows in depth
+ * row by row.
  */
 export function computeLayout(deskCount: number): OfficeLayout {
   const count = Math.max(0, Math.floor(deskCount))
@@ -135,7 +136,7 @@ export function computeLayout(deskCount: number): OfficeLayout {
     max: [round(right), round(front)],
     table,
     chairs: [offset(table, -0.85, 0), offset(table, 0.85, 0), offset(table, 0, -0.85), offset(table, 0, 0.85)],
-    counter: [round(right - 0.4), round(front - 2.5)],
+    counter: [round(right - 0.4), round(front - 2)],
   }
 
   return {

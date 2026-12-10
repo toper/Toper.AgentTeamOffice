@@ -28,6 +28,7 @@ export const PALETTE = {
 const DESK: Recolor = { wood: '#f6f6f4', metal: '#b8bdc3' }
 const MONITOR: Recolor = { metalDark: '#1f2124' }
 const KEYBOARD: Recolor = { metalDark: '#2a2c2f', metalMedium: '#3a3d40' }
+const MOUSE: Recolor = { metalDark: '#2a2c2f', metalMedium: '#3a3d40' }
 const OFFICE_CHAIR: Recolor = { carpet: '#26282b', metalMedium: '#3b3e42' }
 const CABINET: Recolor = { wood: '#f4f4f2', metal: '#c3c8cd' }
 const KITCHEN_TABLE: Recolor = { wood: '#f7f7f5' }
@@ -35,7 +36,7 @@ const KITCHEN_CHAIR: Recolor = { carpetBlue: '#5aa865', metal: '#3f7f4b' }
 const DOOR: Recolor = { wood: '#e6e8eb' }
 const COUNTER: Recolor = { wood: '#f4f4f2', woodDark: '#d9dcdf' }
 
-export const WALL_HEIGHT = 2.6
+const WALL_HEIGHT = 2.6
 const WALL_THICKNESS = 0.15
 const CABINET_HEIGHT_SCALE = 1.15
 
@@ -152,7 +153,7 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
     group.add(monitor)
   }
   group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.15], top))
-  group.add(at(assets.instance('mouse', KEYBOARD), [0.42, deskDepth * 0.15], top))
+  group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * 0.15], top))
   const chair = at(assets.instance('chair', OFFICE_CHAIR), [slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1]])
   chair.rotation.y = Math.PI
   group.add(chair)
@@ -172,6 +173,7 @@ export function buildLibrary(assets: OfficeAssets, layout: OfficeLayout): Group 
       const x = (i - (count - 1) / 2) * cabinet.x
       const unit = at(assets.instance('cabinet', CABINET), [x, 0])
       unit.scale.y = CABINET_HEIGHT_SCALE
+      // Alternate the two plant models; the taller potted plant is halved to match the small one.
       const plant = at(assets.instance(i % 2 ? 'plant' : 'plantSmall'), [x, 0], cabinetTop)
       if (i % 2) plant.scale.setScalar(0.5)
       row.add(unit, plant)
