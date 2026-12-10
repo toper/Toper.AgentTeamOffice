@@ -141,4 +141,77 @@ describe('useOfficeStore', () => {
 
     expect(twice).toBe(once)
   })
+
+  describe('shape validation', () => {
+    it('userUpdated_without_fields_is_ignored', () => {
+      const store = seeded()
+      store.applyDelta('userUpdated', {})
+      store.applyDelta('userUpdated', { id: 'x', displayName: 'A', color: '#fff', desk: null })
+
+      expect([...store.users.keys()]).toEqual([1, 2])
+    })
+
+    it('partial_sessionUpdated_is_ignored', () => {
+      const store = seeded()
+      store.applyDelta('sessionUpdated', { key: '1:partial', userId: 1 })
+
+      expect(store.sessions.has('1:partial')).toBe(false)
+      expect(store.sessions.size).toBe(2)
+    })
+
+    it('bad_state_string_is_ignored', () => {
+      const store = seeded()
+      store.applyDelta('sessionUpdated', session('1:a', 1, T2, { state: 'sleeping' as never }))
+      store.applyDelta('subagentUpdated', subagent('1:a:x', '1:a', 1, T2, { state: 'bogus' as never }))
+
+      expect(store.sessions.get('1:a')?.state).toBe('computer')
+      expect(store.subagents.get('1:a:x')?.state).toBe('library')
+    })
+
+    it('removals_without_key_are_ignored', () => {
+      const store = seeded()
+      store.applyDelta('sessionRemoved', {})
+      store.applyDelta('subagentRemoved', { key: 5 })
+      store.applyDelta('userRemoved', {})
+      store.applyDelta('userRemoved', { userId: '1' })
+
+      expect(store.users.size).toBe(2)
+      expect(store.sessions.size).toBe(2)
+      expect(store.subagents.size).toBe(1)
+    })
+
+    it('valid_payloads_with_absent_nullable_fields_work', () => {
+      const store = seeded()
+      store.applyDelta('userUpdated', { id: 3, displayName: 'C', color: '#000' })
+      store.applyDelta('sessionUpdated', { key: '3:z', userId: 3, sessionId: 'z', state: 'idle', lastEventAt: T2 })
+      store.applyDelta('subagentUpdated', { key: '3:z:q', sessionKey: '3:z', userId: 3, agentId: 'q', state: 'thinking', lastEventAt: T2 })
+
+      expect(store.users.has(3)).toBe(true)
+      expect(store.sessions.has('3:z')).toBe(true)
+      expect(store.subagents.has('3:z:q')).toBe(true)
+    })
+
+    it('snapshot_drops_only_invalid_items', () => {
+      const store = useOfficeStore()
+      store.applySnapshot({
+        deskCount: 4,
+        users: [user(1), {} as never],
+        sessions: [session('1:a', 1, T1), { key: 'bad' } as never],
+        subagents: [subagent('1:a:x', '1:a', 1, T1), null as never],
+      })
+
+      expect([...store.users.keys()]).toEqual([1])
+      expect([...store.sessions.keys()]).toEqual(['1:a'])
+      expect([...store.subagents.keys()]).toEqual(['1:a:x'])
+      expect(store.deskCount).toBe(4)
+    })
+
+    it('snapshot_with_non_array_lists_or_bad_deskCount_is_tolerated', () => {
+      const store = seeded()
+      store.applySnapshot({ deskCount: 'x', users: null, sessions: undefined, subagents: 3 } as never)
+
+      expect(store.deskCount).toBe(0)
+      expect(store.users.size).toBe(0)
+    })
+  })
 })
