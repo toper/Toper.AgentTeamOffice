@@ -31,7 +31,7 @@ public static class RateLimits
                     QueueLimit = 0,
                 }));
 
-            // Partition = key prefix (first 8 chars of the bearer token); unauthenticated -> IP.
+            // Partition = API key prefix from the bearer token; missing/malformed key -> IP.
             o.AddPolicy(Ingest, ctx => RateLimitPartition.GetTokenBucketLimiter(
                 KeyPrefix(ctx) ?? "ip:" + ClientIp(ctx),
                 _ => new TokenBucketRateLimiterOptions
@@ -91,8 +91,7 @@ public static class RateLimits
         var header = ctx.Request.Headers.Authorization.ToString();
         const string scheme = "Bearer ";
         if (!header.StartsWith(scheme, StringComparison.OrdinalIgnoreCase)) return null;
-        var token = header[scheme.Length..].Trim();
-        return token.Length >= 8 ? token[..8] : null;
+        return ApiKeyFormat.TryGetPrefix(header[scheme.Length..].Trim(), out var prefix) ? prefix : null;
     }
 }
 
