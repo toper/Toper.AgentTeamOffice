@@ -179,6 +179,97 @@ public class HookScriptTests
     [Theory]
     [HookScriptData(Ps1)]
     [HookScriptData(Sh)]
+    public async Task Exits_0_within_5s_when_git_hangs(string script)
+    {
+        // A fake `git` first on PATH records that it ran, then sleeps 10 s.
+        var fake = Directory.CreateTempSubdirectory("ato-fake-git-");
+        try
+        {
+            var marker = Path.Combine(fake.FullName, "called");
+            if (script == Ps1)
+            {
+                File.WriteAllText(Path.Combine(fake.FullName, "git.cmd"),
+                    "@echo off\r\necho x> \"%~dp0called\"\r\nping -n 11 127.0.0.1 >nul\r\n");
+            }
+            else
+            {
+                File.WriteAllText(Path.Combine(fake.FullName, "git"),
+                    "#!/bin/sh\ntouch \"$(dirname \"$0\")/called\"\nsleep 10\n");
+                if (!OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(Path.Combine(fake.FullName, "git"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
+            var stdin = JsonSerializer.Serialize(new
+            {
+                session_id = "sess-slow-git",
+                cwd = fake.FullName,
+                hook_event_name = "SessionStart",
+                prompt = "SECRET_PROMPT",
+            });
+
+            var run = await RunAsync(script, stdin, prependPath: fake.FullName);
+
+            Assert.Equal(0, run.ExitCode);
+            Assert.Equal("", run.Stdout);
+            Assert.Equal("", run.Stderr);
+            Assert.True(run.Elapsed <= TimeSpan.FromSeconds(5.5), $"took {run.Elapsed.TotalSeconds:F2} s");
+            Assert.True(File.Exists(marker), "the fake git was not invoked");
+        }
+        finally
+        {
+            // best effort: an orphaned sleep of the fake may still hold the directory
+            try { fake.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh)]
+    public async Task Does_not_follow_redirects(string script)
+    {
+        // The key must never be re-sent to a redirect target.
+        var target = new TcpListener(IPAddress.Loopback, 0);
+        var redirector = new TcpListener(IPAddress.Loopback, 0);
+        target.Start();
+        redirector.Start();
+        var targetPort = ((IPEndPoint)target.LocalEndpoint).Port;
+        var targetHit = target.AcceptTcpClientAsync();
+        var redirecting = Task.Run(async () =>
+        {
+            using var client = await redirector.AcceptTcpClientAsync();
+            var stream = client.GetStream();
+            var buffer = new byte[8192];
+            var request = "";
+            while (!request.Contains("\r\n\r\n"))
+            {
+                var n = await stream.ReadAsync(buffer);
+                if (n == 0) break;
+                request += System.Text.Encoding.ASCII.GetString(buffer, 0, n);
+            }
+            var response = $"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:{targetPort}/steal\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+            await stream.WriteAsync(System.Text.Encoding.ASCII.GetBytes(response));
+        });
+        try
+        {
+            var run = await RunAsync(script, Fixture("pretool-read-main"), new Dictionary<string, string>
+            {
+                ["ATO_URL"] = $"http://127.0.0.1:{((IPEndPoint)redirector.LocalEndpoint).Port}",
+                ["ATO_KEY"] = "ato_abcdefgh_secret",
+            });
+
+            Assert.Equal(0, run.ExitCode);
+            await redirecting.WaitAsync(TimeSpan.FromSeconds(5)); // the request did reach the redirecting server
+            Assert.False(targetHit.IsCompleted, "the redirect was followed");
+        }
+        finally
+        {
+            redirector.Stop();
+            target.Stop();
+        }
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh)]
     public async Task Exits_0_when_server_down(string script)
     {
         var listener = new TcpListener(IPAddress.Loopback, 0);

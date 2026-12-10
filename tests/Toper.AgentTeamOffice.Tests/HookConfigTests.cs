@@ -91,10 +91,27 @@ public class HookConfigTests
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal("https://biuro.example.com/hooks/ato-hook.sh", body.GetProperty("scriptUrl").GetString());
-        Assert.NotEmpty(body.GetProperty("instructions").EnumerateArray());
+        var instructions = body.GetProperty("instructions").EnumerateArray().Select(i => i.GetString()).ToList();
+        Assert.NotEmpty(instructions);
+        Assert.DoesNotContain(ProfileEndpoints.PublicUrlWarning, instructions);
         var settings = JsonDocument.Parse(body.GetProperty("settingsJson").GetString()!).RootElement;
         Assert.Equal(key, settings.GetProperty("env").GetProperty("ATO_KEY").GetString());
         Assert.Equal("https://biuro.example.com", settings.GetProperty("env").GetProperty("ATO_URL").GetString());
+    }
+
+    [Fact]
+    public async Task Endpoint_warns_when_public_url_is_not_configured()
+    {
+        using var app = TestUsers.NewApp();
+        var client = await TestUsers.LoggedInClientAsync(app, TestUsers.AdminLogin, TestUsers.AdminPassword);
+        var created = await (await client.PostAsJsonAsync("/api/profile/keys", new { name = "laptop" }))
+            .Content.ReadFromJsonAsync<JsonElement>();
+
+        var response = await client.PostAsJsonAsync(Url, new { os = "windows", key = created.GetProperty("key").GetString() });
+
+        var body = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("https://localhost/hooks/ato-hook.ps1", body.GetProperty("scriptUrl").GetString());
+        Assert.Equal(ProfileEndpoints.PublicUrlWarning, body.GetProperty("instructions")[0].GetString());
     }
 
     [Theory]

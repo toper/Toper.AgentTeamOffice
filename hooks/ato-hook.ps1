@@ -30,15 +30,38 @@ function Get-Folder([string]$cwd) {
 }
 
 function Get-Branch([string]$cwd) {
+    # `git branch --show-current` run in $cwd, given at most 1 s (git can hang on network drives).
     if (-not $cwd) { return $null }
+    $p = $null
     try {
-        $ErrorActionPreference = 'Continue'
-        try { [Console]::OutputEncoding = $Utf8 } catch { }
-        $out = & git -C $cwd branch --show-current 2>$null
-        if ($LASTEXITCODE -ne 0) { return $null }
-        $branch = ([string](@($out) | Select-Object -First 1)).Trim()
+        $git = @(Get-Command git -CommandType Application -ErrorAction Stop)[0].Path
+        $psi = New-Object System.Diagnostics.ProcessStartInfo
+        $psi.FileName = $git
+        $psi.Arguments = 'branch --show-current'
+        $psi.WorkingDirectory = $cwd
+        $psi.UseShellExecute = $false
+        $psi.CreateNoWindow = $true
+        $psi.RedirectStandardInput = $true
+        $psi.RedirectStandardOutput = $true
+        $psi.RedirectStandardError = $true
+        $psi.StandardOutputEncoding = $Utf8
+        $p = [System.Diagnostics.Process]::Start($psi)
+        $p.StandardInput.Close()
+        $stdout = $p.StandardOutput.ReadToEndAsync()
+        $null = $p.StandardError.ReadToEndAsync()
+        if (-not $p.WaitForExit(1000)) {
+            # Kill the whole tree: a wrapper (git.cmd, shim) may have children holding our pipes.
+            try { $null = & "$env:SystemRoot\System32\taskkill.exe" /F /T /PID $p.Id 2>$null } catch { }
+            try { $p.Kill() } catch { }
+            return $null
+        }
+        if ($p.ExitCode -ne 0 -or -not $stdout.Wait(500)) { return $null }
+        $branch = ($stdout.Result -split "`n")[0].Trim()
         if ($branch) { return $branch }
-    } catch { }
+    } catch {
+    } finally {
+        if ($null -ne $p) { $p.Dispose() }
+    }
     return $null
 }
 
@@ -82,7 +105,10 @@ try {
 
     Add-Type -AssemblyName System.Net.Http
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
-    $http = New-Object System.Net.Http.HttpClient
+    # Never follow redirects: the Bearer key must not be re-sent to another location.
+    $handler = New-Object System.Net.Http.HttpClientHandler
+    $handler.AllowAutoRedirect = $false
+    $http = New-Object System.Net.Http.HttpClient -ArgumentList $handler
     $http.Timeout = [TimeSpan]::FromSeconds(3)
     $http.DefaultRequestHeaders.Authorization = New-Object System.Net.Http.Headers.AuthenticationHeaderValue('Bearer', $env:ATO_KEY)
     $content = New-Object System.Net.Http.ByteArrayContent -ArgumentList (, $body)

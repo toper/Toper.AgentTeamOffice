@@ -33,7 +33,9 @@ internal static class HookScriptRunner
         _ => throw new ArgumentOutOfRangeException(nameof(script)),
     };
 
-    public static async Task<HookRun> RunAsync(string script, string stdin, IDictionary<string, string>? env = null, string? workingDirectory = null)
+    /// <param name="prependPath">Directory to put first on PATH (e.g. one with a fake <c>git</c>).</param>
+    public static async Task<HookRun> RunAsync(string script, string stdin, IDictionary<string, string>? env = null,
+        string? workingDirectory = null, string? prependPath = null)
     {
         var interpreter = Interpreter(script) ?? throw new InvalidOperationException($"No interpreter for {script}");
         var psi = new ProcessStartInfo(interpreter)
@@ -53,10 +55,21 @@ internal static class HookScriptRunner
             foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }) psi.ArgumentList.Add(a);
             psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.ps1"));
         }
+        else if (prependPath is not null && OperatingSystem.IsWindows())
+        {
+            // Git Bash's bin/bash.exe puts /mingw64/bin and /usr/bin before the inherited PATH,
+            // so the directory is prepended inside bash, right before the script starts.
+            foreach (var a in new[] { "-c", "export PATH=\"$(cygpath -u \"$1\"):$PATH\"; exec bash \"$2\"", "hook", prependPath })
+                psi.ArgumentList.Add(a);
+            psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.sh").Replace('\\', '/'));
+            prependPath = null;
+        }
         else
         {
             psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.sh").Replace('\\', '/'));
         }
+        if (prependPath is not null)
+            psi.Environment["PATH"] = prependPath + Path.PathSeparator + Environment.GetEnvironmentVariable("PATH");
 
         foreach (var name in new[] { "ATO_URL", "ATO_KEY", "ATO_DRY_RUN" }) psi.Environment.Remove(name);
         if (env is not null) foreach (var (k, v) in env) psi.Environment[k] = v;

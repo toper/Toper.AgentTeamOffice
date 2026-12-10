@@ -85,7 +85,7 @@ public static class ProfileEndpoints
             {
                 SettingsJson = HookConfigBuilder.Build(body.Os!, publicUrl, body.Key!),
                 ScriptUrl = scriptUrl,
-                Instructions = Instructions(body.Os!, scriptUrl),
+                Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured: !string.IsNullOrWhiteSpace(options.PublicUrl)),
             });
         });
 
@@ -98,7 +98,17 @@ public static class ProfileEndpoints
         return app;
     }
 
-    private static string[] Instructions(string os, string scriptUrl) => os == HookConfigBuilder.Windows
+    public const string PublicUrlWarning =
+        "Uwaga: na serwerze nie ustawiono ATO_PUBLIC_URL, więc ATO_URL wzięto z adresu tego zapytania. "
+        + "W produkcji administrator musi ustawić ATO_PUBLIC_URL na adres https biura, inaczej klucz może być wysyłany otwartym tekstem.";
+
+    private static string[] Instructions(string os, string scriptUrl, bool publicUrlConfigured)
+    {
+        var steps = InstallSteps(os, scriptUrl);
+        return publicUrlConfigured ? steps : [PublicUrlWarning, .. steps];
+    }
+
+    private static string[] InstallSteps(string os, string scriptUrl) => os == HookConfigBuilder.Windows
         ?
         [
             $@"Pobierz skrypt {scriptUrl} i zapisz go jako C:\Users\{HookConfigBuilder.UserPlaceholder}\.claude\hooks\ato-hook.ps1.",

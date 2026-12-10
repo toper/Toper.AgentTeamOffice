@@ -74,6 +74,24 @@ print(json.dumps({k: v for k, v in p.items() if v is not None}, separators=(",",
   fi
 }
 
+# Prints the current branch of the repo in $1. git gets at most 1 s (it can hang on network drives):
+# it runs in the background with output to a temp file (so a killed git cannot leave a pipe open)
+# and a watchdog kills it on overrun. Works without coreutils `timeout` (absent on macOS).
+read_branch() {
+  local out pid watchdog rc
+  out=$(mktemp) || return 1
+  git -C "$1" branch --show-current >"$out" 2>/dev/null </dev/null &
+  pid=$!
+  ( sleep 1; kill -9 "$pid" ) >/dev/null 2>&1 </dev/null &
+  watchdog=$!
+  wait "$pid"
+  rc=$?
+  kill "$watchdog" 2>/dev/null
+  [ "$rc" = 0 ] && head -n 1 "$out"
+  rm -f "$out"
+  return "$rc"
+}
+
 main() {
   if command -v jq >/dev/null 2>&1; then
     TOOL=jq
@@ -100,7 +118,7 @@ main() {
 
   branch=""
   if [ -n "$cwd" ] && { [ "$event" = SessionStart ] || [ "$event" = UserPromptSubmit ]; }; then
-    branch=$(git -C "$cwd" branch --show-current 2>/dev/null) || branch=""
+    branch=$(read_branch "$cwd") || branch=""
   fi
 
   ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
@@ -114,6 +132,7 @@ main() {
 
   [ -n "$ATO_URL" ] && [ -n "$ATO_KEY" ] || return 0
   # The key reaches curl as config on stdin, so it does not show up in the process list.
+  # No -L: curl does not follow redirects, so the key is never re-sent to another location.
   printf 'header = "Authorization: Bearer %s"\n' "$ATO_KEY" | curl --config - \
     --max-time 3 --connect-timeout 2 -sS -o /dev/null \
     -X POST -H "Content-Type: application/json; charset=utf-8" \
