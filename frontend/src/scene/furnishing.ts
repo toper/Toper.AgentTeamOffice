@@ -160,15 +160,46 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   return group
 }
 
-/** The "library": rows of tall white cabinets along the back wall with plants on top. */
+/** How many units of `unit` fit in `length` (tolerates float error, e.g. 2.4 / 0.8). */
+const fit = (length: number, unit: number) => Math.floor(length / unit + 1e-6)
+
+/** Shelf heights inside the Kenney open bookcases, as fractions of their height. */
+const SHELF_LEVELS = { tall: [0.03, 0.27, 0.51, 0.75], low: [0.04, 0.52] }
+/** Book colour variants, so the shelves do not repeat one pattern. */
+const BOOKS: (Recolor | undefined)[] = [undefined, { carpetDarker: '#3d6fb6' }, { carpetDarker: '#d9a52b' }]
+
+/**
+ * The library agents walk to: white open bookcases full of books (tall along the back wall, low
+ * under the windows), plus decorative white cabinets with plants on top.
+ */
 export function buildLibrary(assets: OfficeAssets, layout: OfficeLayout): Group {
   const group = new Group()
+  let n = 0
+  for (const shelf of layout.shelves) {
+    const name = shelf.kind === 'tall' ? 'bookcaseTall' : 'bookcaseLow'
+    const size = assets.furniture[name].size
+    const run = at(new Group(), shelf.position)
+    run.rotation.y = shelf.facing
+    const count = Math.max(1, fit(shelf.width, size.x))
+    for (let i = 0; i < count; i++) {
+      const x = (i - (count - 1) / 2) * size.x
+      run.add(at(assets.instance(name, CABINET), [x, 0]))
+      for (const level of SHELF_LEVELS[shelf.kind])
+        for (const side of [-1, 1]) {
+          if (++n % 5 === 0) continue // a few gaps look more natural
+          const books = at(assets.instance('books', BOOKS[n % BOOKS.length]), [x + side * size.x * 0.22, 0], level * size.y)
+          books.scale.setScalar(1.2)
+          run.add(books)
+        }
+    }
+    group.add(run)
+  }
+
   const cabinet = assets.furniture.cabinet.size
   const cabinetTop = cabinet.y * CABINET_HEIGHT_SCALE
-  for (const shelf of layout.shelves) {
-    const row = at(new Group(), shelf.position)
-    row.rotation.y = shelf.facing
-    const count = Math.max(1, Math.floor(shelf.width / cabinet.x))
+  for (const cabinets of layout.cabinets) {
+    const row = at(new Group(), cabinets.position)
+    const count = fit(cabinets.width, cabinet.x)
     for (let i = 0; i < count; i++) {
       const x = (i - (count - 1) / 2) * cabinet.x
       const unit = at(assets.instance('cabinet', CABINET), [x, 0])

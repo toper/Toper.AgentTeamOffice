@@ -1,7 +1,31 @@
 import { describe, expect, it } from 'vitest'
-import { computeLayout, type Point } from '../src/scene/layout'
+import { computeLayout, type Point, type ShelfSlot } from '../src/scene/layout'
 
 const dist = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1])
+
+type Rect = { min: Point; max: Point }
+const rect = ([x, z]: Point, left: number, right: number, back: number, front: number): Rect => ({
+  min: [x - left, z - back],
+  max: [x + right, z + front],
+})
+const overlap = (a: Rect, b: Rect) =>
+  a.min[0] < b.max[0] && b.min[0] < a.max[0] && a.min[1] < b.max[1] && b.min[1] < a.max[1]
+/** Desk, chair, helper stools and subagent spots. */
+const deskArea = (position: Point) => rect(position, 1.7, 1.7, 0.7, 2)
+/** Bookcases (0.5 deep) plus the browsing area in front, as an axis-aligned box for any facing. */
+function shelfArea(s: ShelfSlot): Rect {
+  const corners = [-1, 1].flatMap(a => [-0.3, 1.3].map(f => [(a * s.width) / 2, f]))
+  const pts = corners.map(([along, fwd]) => [
+    s.position[0] + along * Math.cos(s.facing) + fwd * Math.sin(s.facing),
+    s.position[1] - along * Math.sin(s.facing) + fwd * Math.cos(s.facing),
+  ])
+  return {
+    min: [Math.min(...pts.map(p => p[0])), Math.min(...pts.map(p => p[1]))],
+    max: [Math.max(...pts.map(p => p[0])), Math.max(...pts.map(p => p[1]))],
+  }
+}
+/** The way in through the door. */
+const doorPath = (door: Point) => rect(door, 1, 1, 1.5, 0)
 
 describe('computeLayout', () => {
   it('creates_deskCount_desks', () => {
@@ -39,22 +63,12 @@ describe('computeLayout', () => {
   })
 
   it('kitchen_does_not_overlap_desks_shelves_or_door', () => {
-    type Rect = { min: Point; max: Point }
-    const rect = ([x, z]: Point, left: number, right: number, back: number, front: number): Rect => ({
-      min: [x - left, z - back],
-      max: [x + right, z + front],
-    })
-    const overlap = (a: Rect, b: Rect) =>
-      a.min[0] < b.max[0] && b.min[0] < a.max[0] && a.min[1] < b.max[1] && b.min[1] < a.max[1]
-
     for (let n = 0; n <= 20; n++) {
       const { room, desks, shelves, door, kitchen } = computeLayout(n)
       const occupied: Rect[] = [
-        // desk, chair, helper stools and subagent spots
-        ...desks.map(d => rect(d.position, 1.7, 1.7, 0.7, 2)),
-        ...shelves.map(s => rect(s.position, s.width / 2, s.width / 2, 0.4, 1.3)),
-        // the way in through the door
-        rect(door, 1, 1, 1.5, 0),
+        ...desks.map(d => deskArea(d.position)),
+        ...shelves.map(shelfArea),
+        doorPath(door),
       ]
 
       for (const r of occupied) expect(overlap(kitchen, r)).toBe(false)
@@ -79,6 +93,38 @@ describe('computeLayout', () => {
         expect(Math.abs(r.min[1])).toBeLessThanOrEqual(room.depth / 2 + EPS)
         expect(Math.abs(r.max[1])).toBeLessThanOrEqual(room.depth / 2 + EPS)
       }
+    }
+  })
+
+  it('library_grows_with_desk_count', () => {
+    for (let n = 0; n <= 20; n++) {
+      const spots = computeLayout(n).shelves.flatMap(s => s.standSpots)
+
+      expect(spots.length).toBeGreaterThanOrEqual(Math.max(4, Math.ceil(n / 2)))
+    }
+  })
+
+  it('library_is_reachable_and_clear_of_desks_kitchen_and_door', () => {
+    for (let n = 0; n <= 20; n++) {
+      const { room, desks, shelves, door, kitchen } = computeLayout(n)
+      const blocked: Rect[] = [...desks.map(d => deskArea(d.position)), kitchen, doorPath(door)]
+
+      for (const s of shelves) {
+        const area = shelfArea(s)
+        for (const b of blocked) expect(overlap(area, b)).toBe(false)
+        for (const other of shelves) if (other !== s) expect(overlap(area, shelfArea(other))).toBe(false)
+        expect(area.min[0]).toBeGreaterThanOrEqual(-room.width / 2 - 1e-9)
+        expect(area.max[0]).toBeLessThanOrEqual(room.width / 2 + 1e-9)
+        expect(area.min[1]).toBeGreaterThanOrEqual(-room.depth / 2 - 1e-9)
+        expect(area.max[1]).toBeLessThanOrEqual(room.depth / 2 + 1e-9)
+        // Each spot stands in front of its bookcases.
+        for (const p of s.standSpots) {
+          const ahead = (p[0] - s.position[0]) * Math.sin(s.facing) + (p[1] - s.position[1]) * Math.cos(s.facing)
+          expect(ahead).toBeGreaterThan(0.5)
+        }
+      }
+      for (const c of computeLayout(n).cabinets)
+        for (const s of shelves) expect(overlap(rect(c.position, c.width / 2, c.width / 2, 0.3, 0.3), shelfArea(s))).toBe(false)
     }
   })
 

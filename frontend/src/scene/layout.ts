@@ -16,13 +16,22 @@ export interface DeskSlot {
   subagentSpots: Point[]
 }
 
+/** A run of bookcases (the library agents walk to): tall along the back wall, low under the windows. */
 export interface ShelfSlot {
+  kind: 'tall' | 'low'
   position: Point
-  /** Yaw (rad) of the cabinet fronts. */
+  /** Yaw (rad) of the bookcase fronts; forward = (sin f, cos f). */
   facing: number
-  /** Length of the cabinet row along the wall. */
+  /** Length of the bookcase run along the wall. */
   width: number
+  /** Where agents stand while browsing, in front of the bookcases. */
   standSpots: Point[]
+}
+
+/** Decorative row of white cabinets along the back wall (not part of the library). */
+export interface CabinetRow {
+  position: Point
+  width: number
 }
 
 /** Coffee corner: a round table with chairs and a counter with the coffee machine. */
@@ -38,6 +47,7 @@ export interface OfficeLayout {
   room: { width: number; depth: number }
   desks: DeskSlot[]
   shelves: ShelfSlot[]
+  cabinets: CabinetRow[]
   door: Point
   kitchen: KitchenArea
 }
@@ -45,11 +55,15 @@ export interface OfficeLayout {
 export const DESKS_PER_ROW = 4
 const CELL_WIDTH = 3.4
 const CELL_DEPTH = 3.8
-const SIDE_MARGIN = 1
+/** Wide enough for low bookcases under the windows plus a walkway in front of them. */
+const SIDE_MARGIN = 1.8
 const LIBRARY_DEPTH = 2.4
 /** Strip along the front edge: the way in from the door and the coffee corner. */
 const FRONT_DEPTH = 3
-const SHELF_WIDTH = 4.4
+const BACK_SHELF_WIDTH = 4.4
+const SIDE_SHELF_WIDTH = 3.2
+/** Bookcase centre distance from the wall. */
+const SHELF_INSET = 0.3
 const KITCHEN_WIDTH = 3.4
 /** Everyone at a desk looks towards the back wall (where the library is). */
 const DESK_FACING = Math.PI
@@ -66,6 +80,7 @@ const SUBAGENTS: Point[] = [
   [0.4, 1.7],
   [1.2, 1.7],
 ]
+// Shelf frame: x along the wall, z forward (away from the bookcases).
 const SHELF_STAND: Point[] = [
   [-0.7, 0.95],
   [0, 0.95],
@@ -83,10 +98,23 @@ function place(origin: Point, local: Point, facing: number): Point {
   return [round(origin[0] + local[0] * cos + local[1] * sin), round(origin[1] - local[0] * sin + local[1] * cos)]
 }
 
+function shelf(kind: ShelfSlot['kind'], position: Point, facing: number, width: number): ShelfSlot {
+  const cos = Math.cos(facing)
+  const sin = Math.sin(facing)
+  return {
+    kind,
+    position,
+    facing,
+    width,
+    // along-wall axis = (cos f, -sin f), forward = (sin f, cos f)
+    standSpots: SHELF_STAND.map(([along, fwd]) => offset(position, along * cos + fwd * sin, -along * sin + fwd * cos)),
+  }
+}
+
 /**
- * Pure office plan: rows of up to four desks, a library (row of cabinets) along the back wall (-z),
- * the door on the opposite (front, +z) edge and a coffee corner in the front-right corner. The room widens up to four desks, then grows in depth
- * row by row.
+ * Pure office plan: rows of up to four desks; a library of bookcases along the back wall (-z) and
+ * under the windows of the left wall (-x); the door on the front (+z) edge; a coffee corner in the
+ * front-right corner. The room widens up to four desks, then grows in depth row by row.
  */
 export function computeLayout(deskCount: number): OfficeLayout {
   const count = Math.max(0, Math.floor(deskCount))
@@ -115,17 +143,20 @@ export function computeLayout(deskCount: number): OfficeLayout {
     })
   }
 
-  // Cabinets face the room (+z); the stand spots are in front of them.
-  const shelfCount = cols >= 3 ? 2 : 1
-  const shelves: ShelfSlot[] = Array.from({ length: shelfCount }, (_, i) => {
-    const position: Point = [round(shelfCount === 1 ? 0 : (i === 0 ? -1 : 1) * (width / 4)), round(back + 0.35)]
-    return {
-      position,
-      facing: 0,
-      width: SHELF_WIDTH,
-      standSpots: SHELF_STAND.map(([x, z]) => [round(position[0] + x), round(position[1] + z)] as Point),
-    }
-  })
+  // Library: tall bookcases along the back wall (facing +z) and low ones under the windows of the
+  // left wall, one run per desk row (facing +x), so it grows with the number of desks.
+  const backCount = cols >= 3 ? 2 : 1
+  const shelves: ShelfSlot[] = Array.from({ length: backCount }, (_, i) =>
+    shelf('tall', [round(backCount === 1 ? 0 : (i === 0 ? -1 : 1) * (width / 4)), round(back + SHELF_INSET)], 0, BACK_SHELF_WIDTH),
+  )
+  for (let row = 0; row < rows; row++)
+    shelves.push(
+      shelf('low', [round(-width / 2 + SHELF_INSET), round(back + LIBRARY_DEPTH + row * CELL_DEPTH + CELL_DEPTH / 2)], Math.PI / 2, SIDE_SHELF_WIDTH),
+    )
+
+  // White cabinets fill the gap between the two back-wall runs, when there is one.
+  const gap = width / 2 - BACK_SHELF_WIDTH - 0.4
+  const cabinets: CabinetRow[] = backCount === 2 && gap >= 1 ? [{ position: [0, round(back + SHELF_INSET)], width: round(gap) }] : []
 
   // Coffee corner in the front-right corner, across the room from the door (front-left).
   const front = depth / 2
@@ -143,6 +174,7 @@ export function computeLayout(deskCount: number): OfficeLayout {
     room: { width: round(width), depth: round(depth) },
     desks,
     shelves,
+    cabinets,
     door: [round(-width / 2 + 1.2), round(front)],
     kitchen,
   }
