@@ -43,6 +43,13 @@ describe('auth', () => {
     expect(await authGuard(route('/profile'))).toEqual({ path: '/login', query: { redirect: '/profile' } })
   })
 
+  it('guard_redirects_viewer_from_profile_and_admin_to_office', async () => {
+    vi.stubGlobal('fetch', () => reply(200, { ...me, displayName: 'Podgląd', isViewer: true }))
+    expect(await authGuard(route('/profile', { noViewer: true }))).toBe('/')
+    expect(await authGuard(route('/admin', { admin: true, noViewer: true }))).toBe('/')
+    expect(await authGuard(route('/'))).toBe(true)
+  })
+
   it('lost_connection_redirects_only_when_logged_out', async () => {
     const replace = vi.fn()
     const router = { replace, currentRoute: { value: { fullPath: '/x' } } } as unknown as Router

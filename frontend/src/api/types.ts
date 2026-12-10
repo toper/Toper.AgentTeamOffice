@@ -69,6 +69,8 @@ export interface Me {
   isAdmin: boolean
   /** Account created by the plugin: no password, keys come from the plugin. */
   isPluginAccount: boolean
+  /** Shared view-only account (no database record): sees only the live office. */
+  isViewer: boolean
 }
 
 /** GET /api/profile/keys (one item) */

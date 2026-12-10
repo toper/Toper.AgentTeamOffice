@@ -169,6 +169,8 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
    | `ATO_SUBAGENT_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń subagent znika z biura | `10` |
    | `ATO_INGEST_PER_KEY_PER_SECOND` | limit zdarzeń na sekundę na klucz API (chwilowo do 2×) | `20` |
    | `ATO_ENROLL_CODE` | kod zespołu dla pluginu Claude Code (samorejestracja `POST /api/v1/enroll`); losowy, długi, trzymany tylko w sekretach wdrożenia (nie w repozytorium); pusty = rejestracja wyłączona (404) | puste |
+   | `ATO_VIEWER_LOGIN` | login wspólnego konta tylko do podglądu (widzi wyłącznie biuro na żywo, bez profilu i panelu admina; nie ma rekordu w bazie); obie zmienne puste = brak konta podglądu, ustawiona tylko jedna = brak konta (z ostrzeżeniem w logu); wartości tylko w sekretach wdrożenia; login nie może być loginem istniejącego konta – zasłoniłby je (logowanie tym loginem trafia zawsze do konta podglądu) | puste |
+   | `ATO_VIEWER_PASSWORD` | hasło konta tylko do podglądu (bez minimalnej długości); zmiana loginu lub hasła wylogowuje zalogowanych viewerów | puste |
    | `ATO_DATA_DIR` | katalog danych (baza SQLite, klucze ciasteczek `dp-keys/`); dla `docker run` / poza Dockerem, compose go nie przekazuje i montuje wolumen w `/data` | `/data` |
 
    Liczby muszą być większe od zera: zero lub liczba ujemna oznacza wartość domyślną (z ostrzeżeniem w logu). Hasło `ATO_ADMIN_PASSWORD` jest sprawdzane tylko przy zakładaniu pierwszego admina: za krótkie zatrzymuje start z czytelnym błędem, a przy istniejącej bazie nie ma znaczenia.

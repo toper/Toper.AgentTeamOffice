@@ -32,7 +32,7 @@ public static class ProfileEndpoints
 
     public static IEndpointRouteBuilder MapProfileEndpoints(this IEndpointRouteBuilder app)
     {
-        var group = app.MapGroup("/api/profile").RequireAuthorization();
+        var group = app.MapGroup("/api/profile").RequireAuthorization(AuthEndpoints.UserPolicy);
 
         group.MapGet("/keys", async (ClaimsPrincipal principal, AppDbContext db) =>
         {
@@ -113,7 +113,7 @@ public static class ProfileEndpoints
             file is "ato-hook.ps1" or "ato-hook.sh"
                 ? Results.File(Path.Combine(HooksDir, file), "text/plain; charset=utf-8", file)
                 : Results.NotFound())
-            .RequireAuthorization();
+            .RequireAuthorization(AuthEndpoints.UserPolicy);
 
         return app;
     }

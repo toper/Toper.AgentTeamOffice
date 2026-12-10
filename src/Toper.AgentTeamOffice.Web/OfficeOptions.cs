@@ -14,11 +14,19 @@ public sealed record OfficeOptions
     public string DataDir { get; init; } = "/data";
     /// <summary>Team code for plugin enrollment; null = enrollment disabled (POST /api/v1/enroll answers 404).</summary>
     public string? EnrollCode { get; init; }
+    /// <summary>Shared view-only account (no database record); enabled only when both values are set.</summary>
+    public string? ViewerLogin { get; init; }
+    public string? ViewerPassword { get; init; }
+    public bool ViewerEnabled => ViewerLogin is not null && ViewerPassword is not null;
 
     public static OfficeOptions FromConfiguration(IConfiguration c, ILogger? logger = null)
     {
         var defaults = new OfficeOptions();
         int Int(string key, int fallback) => Positive(c, key, fallback, logger);
+        var viewerLogin = Blank(c["ATO_VIEWER_LOGIN"]);
+        var viewerPassword = Blank(c["ATO_VIEWER_PASSWORD"]);
+        if ((viewerLogin is null) != (viewerPassword is null))
+            logger?.LogWarning("Only one of ATO_VIEWER_LOGIN / ATO_VIEWER_PASSWORD is set; the view-only account is disabled");
         return new OfficeOptions
         {
             PublicUrl = c["ATO_PUBLIC_URL"] ?? defaults.PublicUrl,
@@ -33,6 +41,8 @@ public sealed record OfficeOptions
             IngestPerKeyPerSecond = Int("ATO_INGEST_PER_KEY_PER_SECOND", defaults.IngestPerKeyPerSecond),
             DataDir = Blank(c["ATO_DATA_DIR"]) ?? defaults.DataDir,
             EnrollCode = Blank(c["ATO_ENROLL_CODE"]),
+            ViewerLogin = viewerLogin,
+            ViewerPassword = viewerPassword,
         };
     }
 

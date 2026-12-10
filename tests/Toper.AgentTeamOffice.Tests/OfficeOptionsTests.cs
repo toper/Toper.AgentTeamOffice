@@ -52,6 +52,42 @@ public class OfficeOptionsTests
         Assert.Equal(code, EnrollCode(code));
     }
 
+    [Fact]
+    public void Viewer_requires_both_values()
+    {
+        static (OfficeOptions Options, ListLogger Logger) Build(string? login, string? password)
+        {
+            var logger = new ListLogger();
+            var options = OfficeOptions.FromConfiguration(new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["ATO_VIEWER_LOGIN"] = login,
+                    ["ATO_VIEWER_PASSWORD"] = password,
+                }).Build(), logger);
+            return (options, logger);
+        }
+        var (login, password) = (Guid.NewGuid().ToString("N")[..8], Guid.NewGuid().ToString("N")[..4]);
+
+        var both = Build(login, password);
+        Assert.True(both.Options.ViewerEnabled);
+        Assert.Equal(login, both.Options.ViewerLogin);
+        Assert.Equal(password, both.Options.ViewerPassword);
+        Assert.Empty(both.Logger.Warnings);
+
+        var none = Build(null, "  ");
+        Assert.False(none.Options.ViewerEnabled);
+        Assert.Null(none.Options.ViewerPassword);
+        Assert.Empty(none.Logger.Warnings);
+
+        foreach (var (l, p) in new[] { (login, (string?)null), (null, password) })
+        {
+            var one = Build(l, p);
+            Assert.False(one.Options.ViewerEnabled);
+            Assert.Contains(one.Logger.Warnings, w => w.Contains("ATO_VIEWER_LOGIN") && w.Contains("ATO_VIEWER_PASSWORD"));
+            Assert.DoesNotContain(one.Logger.Warnings, w => w.Contains(login) || w.Contains(password));
+        }
+    }
+
     [Theory]
     [InlineData("0")]
     [InlineData("-5")]

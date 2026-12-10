@@ -37,6 +37,10 @@ services:
       # Kod zespołu dla pluginu Claude Code (samorejestracja). Losowy, tylko w sekretach wdrożenia;
       # puste = rejestracja wyłączona (POST /api/v1/enroll odpowiada 404).
       ATO_ENROLL_CODE: ${ATO_ENROLL_CODE:-}
+      # Wspólne konto tylko do podglądu (widzi tylko biuro). Obie wartości wymagane, tylko w sekretach wdrożenia;
+      # puste = brak konta podglądu. Zmiana wylogowuje viewerów.
+      ATO_VIEWER_LOGIN: ${ATO_VIEWER_LOGIN:-}
+      ATO_VIEWER_PASSWORD: ${ATO_VIEWER_PASSWORD:-}
     volumes:
       - agent-team-office-data:/data
 

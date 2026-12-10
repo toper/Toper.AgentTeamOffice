@@ -15,6 +15,7 @@ export async function authGuard(to: RouteLocationNormalized): Promise<true | Rou
   }
   if (to.meta.public) return auth.me ? '/' : true
   if (!auth.me) return { path: '/login', query: { redirect: to.fullPath } }
+  if (to.meta.noViewer && auth.me.isViewer) return '/'
   if (to.meta.admin && !auth.me.isAdmin) return '/'
   return true
 }
