@@ -20,6 +20,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options) : DbContext(op
             e.HasIndex(u => u.Login).IsUnique();
             e.Property(u => u.DisplayName).HasMaxLength(100);
             e.Property(u => u.Color).HasMaxLength(7);
+            e.Property(u => u.SecurityStamp).HasMaxLength(64);
             e.HasIndex(u => u.Desk).IsUnique().HasFilter("\"Desk\" IS NOT NULL");
         });
 

@@ -96,6 +96,7 @@ public static partial class AdminEndpoints
             user.Color = body.Color!;
             user.Desk = body.Desk;
             user.IsAdmin = body.IsAdmin;
+            if (user.IsActive && !body.IsActive) user.SecurityStamp = User.NewSecurityStamp(); // ends their sessions
             user.IsActive = body.IsActive;
             try { await db.SaveChangesAsync(); }
             catch (DbUpdateException) { return Results.Conflict(); }
@@ -126,6 +127,7 @@ public static partial class AdminEndpoints
             var user = await db.Users.FirstOrDefaultAsync(u => u.Id == id);
             if (user is null) return Results.NotFound();
             user.PasswordHash = hasher.HashPassword(user, body.Password!);
+            user.SecurityStamp = User.NewSecurityStamp(); // ends the user's existing sessions
             await db.SaveChangesAsync();
             return Results.NoContent();
         });

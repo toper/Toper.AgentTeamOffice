@@ -13,6 +13,8 @@ public static class AuthEndpoints
     public const string CookieName = "ato_auth";
     public const string AdminPolicy = "admin";
     public const string AdminRole = "admin";
+    /// <summary>Claim holding <see cref="User.SecurityStamp"/> from the moment of login.</summary>
+    public const string SecurityStampClaim = "ato:stamp";
 
     public sealed record LoginRequest(string? Login, string? Password);
 
@@ -53,14 +55,30 @@ public static class AuthEndpoints
     {
         var idClaim = ctx.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
         var wasAdmin = ctx.Principal?.IsInRole(AdminRole) ?? false;
-        var valid = int.TryParse(idClaim, out var id)
+        // A cookie without a stamp (issued before stamps existed) or with a rotated one is rejected.
+        var stamp = ctx.Principal?.FindFirstValue(SecurityStampClaim);
+        var valid = int.TryParse(idClaim, out var id) && stamp is not null
             && await ctx.HttpContext.RequestServices.GetRequiredService<AppDbContext>()
-                .Users.AnyAsync(u => u.Id == id && u.IsActive && u.IsAdmin == wasAdmin);
+                .Users.AnyAsync(u => u.Id == id && u.IsActive && u.IsAdmin == wasAdmin && u.SecurityStamp == stamp);
         if (!valid)
         {
             ctx.RejectPrincipal();
             await ctx.HttpContext.SignOutAsync();
         }
+    }
+
+    /// <summary>Issues the auth cookie for <paramref name="user"/> (with its current security stamp).</summary>
+    public static Task SignInAsync(HttpContext http, User user)
+    {
+        var claims = new List<Claim>
+        {
+            new(ClaimTypes.NameIdentifier, user.Id.ToString()),
+            new(ClaimTypes.Name, user.Login),
+            new(SecurityStampClaim, user.SecurityStamp),
+        };
+        if (user.IsAdmin) claims.Add(new Claim(ClaimTypes.Role, AdminRole));
+        var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
+        return http.SignInAsync(principal, new AuthenticationProperties { IsPersistent = true });
     }
 
     public static IEndpointRouteBuilder MapAuthEndpoints(this IEndpointRouteBuilder app)
@@ -76,14 +94,7 @@ public static class AuthEndpoints
             if (hasher.VerifyHashedPassword(user, user.PasswordHash, body.Password) == PasswordVerificationResult.Failed)
                 return Results.Unauthorized();
 
-            var claims = new List<Claim>
-            {
-                new(ClaimTypes.NameIdentifier, user.Id.ToString()),
-                new(ClaimTypes.Name, user.Login),
-            };
-            if (user.IsAdmin) claims.Add(new Claim(ClaimTypes.Role, AdminRole));
-            var principal = new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme));
-            await http.SignInAsync(principal, new AuthenticationProperties { IsPersistent = true });
+            await SignInAsync(http, user);
             return Results.NoContent();
         }).RequireRateLimiting(RateLimits.Login);
 
