@@ -11,12 +11,12 @@ import {
   WebGLRenderer,
 } from 'three'
 import { CSS2DRenderer, type CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
-import type { Mesh, Object3D } from 'three'
+import type { Mesh } from 'three'
 import type { SessionView, SubagentView, UserView } from '../api/types'
 import { loadAssets, type OfficeAssets } from './assets'
 import { Character, type CharacterContext } from './Character'
 import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
-import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskChair, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
+import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
 import { createLabel, createPlate } from './labels'
 import type { OfficeLayout } from './layout'
 import { ShelfSpots } from './paths'
@@ -67,11 +67,6 @@ interface DeskObjects {
   memory?: DeskMemory
   /** Session key of the character sitting at the desk (its pose drives the monitor). */
   mainId?: string
-  /** The desk chair and where it stands (local z); it rolls in and turns while the person has the feet up. */
-  chair?: Object3D
-  chairZ: number
-  chairScaleY: number
-  chairKey: string
 }
 
 /**
@@ -247,8 +242,7 @@ export class OfficeScene {
     if (!assets) return
     for (const slot of layout.desks) {
       const group = buildDesk(assets, slot)
-      const chair = deskChair(group)
-      const desk: DeskObjects = { group, badgeCount: 0, screens: monitorScreens(group), monitorOn: false, chair, chairZ: chair?.position.z ?? 0, chairScaleY: chair?.scale.y ?? 1, chairKey: '' }
+      const desk: DeskObjects = { group, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
       for (const screen of desk.screens) screen.material = this.screenOff
       this.roomGroup.add(desk.group)
       this.desks.set(slot.index, desk)
@@ -261,12 +255,6 @@ export class OfficeScene {
       shelves: new ShelfSpots(layout.shelves),
       tints: this.tints,
       invalidate: () => this.invalidate(),
-      toCamera: () => {
-        const dx = this.camera.position.x - this.target.x
-        const dz = this.camera.position.z - this.target.z
-        const length = Math.hypot(dx, dz) || 1
-        return [dx / length, dz / length] as const
-      },
     }
     this.syncCharacters()
   }
@@ -358,24 +346,10 @@ export class OfficeScene {
     this.roomGroup.add(desk.badge)
   }
 
-  /**
-   * Monitors glow while the person at the desk works, and are dimmed when idle or nobody is there.
-   * The chair follows the person's feet-up pose (rolled in towards the desk).
-   */
+  /** Monitors glow while the person at the desk works, and are dimmed when idle or nobody is there. */
   private updateMonitors() {
     for (const desk of this.desks.values()) {
       const main = desk.mainId ? this.characters.get(desk.mainId) : undefined
-      const pose = main?.chairPose ?? { offset: [0, 0], turn: 0, stretch: 1 }
-      const key = `${pose.offset[0]},${pose.offset[1]},${pose.turn},${pose.stretch}`
-      if (desk.chair && key !== desk.chairKey) {
-        desk.chairKey = key
-        // The desk frame is the person's frame turned by half a circle: both axes flip.
-        desk.chair.position.x = -pose.offset[0]
-        desk.chair.position.z = desk.chairZ - pose.offset[1]
-        desk.chair.rotation.y = Math.PI + pose.turn
-        desk.chair.scale.y = desk.chairScaleY * pose.stretch
-        this.invalidate()
-      }
       const on = !!main && main.pose.monitorOn
       if (on === desk.monitorOn) continue
       desk.monitorOn = on

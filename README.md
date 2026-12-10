@@ -4,7 +4,7 @@
 
 **Wspólne, izometryczne biuro, w którym widać na żywo, nad czym pracuje cały zespół i co robią jego agenci Claude Code.**
 
-<img src="docs/assets/office-scene.png" alt="Izometryczny widok biura w jasnym motywie: dwanaście białych biurek, przy dziesięciu siedzą postacie z wizytówkami (Jarek, Pati, Piotr, Arek, Łukasz, Paweł, Artur, Rafał, Damian, Krzysztof), dwa biurka są puste. Część osób pisze przy komputerze, Pati i Artur przeglądają regały z książkami, Piotr i Damian myślą z dymkiem z wielokropkiem, Paweł podnosi rękę z pomarańczowym wykrzyknikiem, za krzesłem Jarka stoją jego subagenci, a Arek odpoczywa odchylony na krześle z nogami na biurku" width="800">
+<img src="docs/assets/office-scene.png" alt="Izometryczny widok biura w jasnym motywie: dwanaście białych biurek, przy dziesięciu siedzą postacie z wizytówkami (Jarek, Pati, Piotr, Arek, Łukasz, Paweł, Artur, Rafał, Damian, Krzysztof), dwa biurka są puste. Część osób pisze przy komputerze, Pati i Artur przeglądają regały z książkami, Piotr i Damian myślą z dymkiem z wielokropkiem, Paweł podnosi rękę z pomarańczowym wykrzyknikiem, za krzesłem Jarka stoją jego subagenci, a Arek odpoczywa odchylony na krześle z rękami za głową" width="800">
 
 <sub><i>Widok biura w jasnym motywie (zrzut z aplikacji na danych testowych)</i></sub>
 
@@ -33,7 +33,7 @@
 Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
 
 - 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma.
-- 🧑‍💻 **Postać w koszulce w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów, myśli, czeka na zgodę albo odpoczywa z nogami na biurku.
+- 🧑‍💻 **Postać w koszulce w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów, myśli, czeka na zgodę albo odpoczywa odchylony z rękami za głową.
 - 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** („Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
 - 🏷️ **Nad biurkiem widać, nad czym pracuje dana osoba:** `katalog · gałąź` i tytuł sesji.
 - 🌗 **Jasny i ciemny motyw** (domyślnie jasny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
@@ -50,7 +50,7 @@ Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. 
 | 📚 | **idzie do biblioteczki** | agent czyta i szuka (`Read`, `Grep`, `Glob`, `WebSearch`, `WebFetch`) |
 | 💭 | **odchyla się na krześle i myśli** | model pracuje między wywołaniami narzędzi |
 | ✋ | **podnosi rękę** | agent czeka na zgodę użytkownika |
-| 😌 | **odchyla się z nogami na biurku i rękami za głową, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
+| 😌 | **odchyla się na krześle z rękami za głową, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
 | 🚪 | **wchodzi / wychodzi drzwiami** | sesja się zaczyna / kończy (albo wygasa po dłuższej ciszy) |
 
 Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`.

@@ -4,10 +4,10 @@ import type { ActorState } from '../api/types'
 import { BROWSE_CYCLE, BROWSE_STEP_SECONDS, clipLayers, poseFor, resolveClip, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
 import type { CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
-import { approachFeetUp, feetUpOffsets, feetUpView, type FeetUpOffsets, type FeetUpView } from './feetUp'
 import { createLabel, createPlate } from './labels'
 import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
 import { planRoute, type ShelfSpots } from './paths'
+import { approachRelax, relaxOffsets, type RelaxOffsets } from './relaxPose'
 import { StateSmoother } from './stateSmoother'
 import type { ShirtTints } from './tint'
 
@@ -18,8 +18,6 @@ export interface CharacterContext {
   shelves: ShelfSpots
   tints: ShirtTints
   invalidate(): void
-  /** Horizontal direction from the scene towards the camera (x, z). */
-  toCamera(): readonly [number, number]
 }
 
 /** Walking speed (scene units per second); longer walks are faster so that none takes over MAX_WALK_SECONDS. */
@@ -29,7 +27,7 @@ const MAX_WALK_SECONDS = 4
 const RUN_ABOVE = 3.6
 /** How fast characters turn to the direction they want to face (exponential rate, 1/s). */
 const TURN_RATE = 12
-/** Leaning back on the chair (thinking, idle): body pitch around the hips. */
+/** Leaning back on the chair (thinking): body pitch around the hips. */
 const LEAN_BACK = -0.16
 /** Top of the head of a seated character, as a fraction of the standing height above the seat. */
 const SEATED_HEAD = 0.62
@@ -74,13 +72,13 @@ const Z_AXIS = new Vector3(0, 0, 1)
 const bend = new Quaternion()
 const tilt = new Quaternion()
 
-/** Limbs the feet-up pose bends; +1/-1 mirrors the arm turn (left arm sticks out along +x). */
-const BENT_LIMBS = { 'leg-left': 0, 'leg-right': 0, 'arm-left': 1, 'arm-right': -1 } as const
-type BentLimb = keyof typeof BENT_LIMBS
+/** Arms the relaxed pose bends; +1/-1 mirrors the turn (the left arm sticks out along +x). */
+const BENT_ARMS = { 'arm-left': 1, 'arm-right': -1 } as const
+type BentArm = keyof typeof BENT_ARMS
 
-interface Limb {
+interface Arm {
   bone: Bone
-  mirror: 0 | 1 | -1
+  mirror: 1 | -1
   /** Rotation of the 'sit' clip (the base of the bend). */
   sit: Quaternion
 }
@@ -135,12 +133,11 @@ export class Character {
   private bubble?: CSS2DObject
   private bubbleText: Pose['bubble'] = null
   private tintKey = ''
-  /** Feet on the desk: 0 sitting normally … 1 fully in the pose (blended in and out). */
-  private feetUp = 0
-  private feetUpPose: FeetUpOffsets = feetUpOffsets(0)
-  private feetUpView: FeetUpView = { side: 1, away: false }
-  private limbs: Limb[] = []
-  private limbsBent = false
+  /** Leaning back with the hands behind the head: 0 sitting normally … 1 fully (blended in and out). */
+  private relax = 0
+  private relaxPose: RelaxOffsets = relaxOffsets(0)
+  private arms: Arm[] = []
+  private armsBent = false
   private head?: Bone
 
   constructor(ctx: CharacterContext, plan: CharacterPlan) {
@@ -149,8 +146,6 @@ export class Character {
     this.smoother = new StateSmoother(plan.state, 0)
     this.shown = plan.state
     this.root.add(this.body)
-    // Turn first, then lean back around the turned body's own side axis.
-    this.body.rotation.order = 'YXZ'
     this.body.scale.setScalar(plan.scale)
     this.updateTag()
     this.updateBubble()
@@ -182,12 +177,7 @@ export class Character {
   }
 
   get moving(): boolean {
-    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01 || (this.feetUp > 0 && this.feetUp < 1)
-  }
-
-  /** Where the desk chair goes while this (main) character has its feet up: offset (person's frame) and turn. */
-  get chairPose(): { offset: [number, number]; turn: number; stretch: number } {
-    return { offset: this.feetUpPose.chair, turn: this.feetUpPose.turn, stretch: this.feetUpPose.chairStretch }
+    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01 || (this.relax > 0 && this.relax < 1)
   }
 
   /** Appears where it belongs (at page load, after a layout change). */
@@ -239,7 +229,7 @@ export class Character {
     this.root.rotation.y = this.yaw
     this.animate(dt)
     this.mixer?.update(dt)
-    this.bendFeetUp()
+    this.bendRelax()
   }
 
   dispose(): void {
@@ -357,15 +347,15 @@ export class Character {
         if (bone.name === 'head') this.head = bone
       }
     })
-    // The mixer does not rewrite constant tracks (sit's legs and arms) every frame, so the bend is
-    // set from the clip's values rather than added to what the bones hold.
+    // The mixer does not rewrite constant tracks (sit's arms) every frame, so the bend is set from
+    // the clip's values rather than added to what the bones hold.
     const sit = template.animations.find(c => c.name === 'sit')
-    this.limbs = []
+    this.arms = []
     for (const r of this.rest) {
-      if (!(r.bone.name in BENT_LIMBS)) continue
+      if (!(r.bone.name in BENT_ARMS)) continue
       const track = sit?.tracks.find(t => t.name === `${r.bone.name}.quaternion`)
       const base = track ? new Quaternion().fromArray(track.values, 0) : r.quaternion.clone()
-      this.limbs.push({ bone: r.bone, mirror: BENT_LIMBS[r.bone.name as BentLimb], sit: base })
+      this.arms.push({ bone: r.bone, mirror: BENT_ARMS[r.bone.name as BentArm], sit: base })
     }
     this.mixer = new AnimationMixer(this.model)
     this.tintKey = ''
@@ -411,15 +401,11 @@ export class Character {
     }
 
     const seated = posture === 'seated'
-    // Into the feet-up pose and out of it gradually while seated; standing up drops it at once.
-    if (seated && anim === 'feetUp' && this.feetUp === 0) this.feetUpView = feetUpView(this.targetYaw, this.ctx.toCamera())
-    this.feetUp = seated ? approachFeetUp(this.feetUp, anim === 'feetUp' ? 1 : 0, dt) : 0
-    this.feetUpPose = feetUpOffsets(this.feetUp, this.feetUpView)
-    this.body.position.y = seated ? SIT_HEIGHT + this.feetUpPose.rise : 0
-    this.body.position.x = this.feetUpPose.body[0]
-    this.body.position.z = this.feetUpPose.body[1]
-    this.body.rotation.y = this.feetUpPose.turn
-    this.body.rotation.x = (seated && anim === 'leanBack' ? LEAN_BACK : 0) + this.feetUpPose.lean
+    // Into the relaxed pose and out of it gradually while seated; standing up drops it at once.
+    this.relax = seated ? approachRelax(this.relax, anim === 'relax' ? 1 : 0, dt) : 0
+    this.relaxPose = relaxOffsets(this.relax)
+    this.body.position.y = seated ? SIT_HEIGHT : 0
+    this.body.rotation.x = (seated && anim === 'leanBack' ? LEAN_BACK : 0) + this.relaxPose.lean
     this.placeLabels(posture)
 
     const key = JSON.stringify(layers)
@@ -448,29 +434,21 @@ export class Character {
     }
   }
 
-  /**
-   * Bends the clip's pose (after the mixer wrote it): legs raised onto the desk, hands behind the
-   * head, head tipped forward.
-   */
-  private bendFeetUp() {
-    const { legLift, headTilt, armRaise, armBack } = this.feetUpPose
-    if (legLift === 0) {
-      // Back to plain sitting (standing up re-plays the clips, which set the limbs themselves).
-      if (this.limbsBent && this.posture() === 'seated') for (const limb of this.limbs) limb.bone.quaternion.copy(limb.sit)
-      this.limbsBent = false
+  /** Bends the clip's pose (after the mixer wrote it): hands behind the head, head tipped back. */
+  private bendRelax() {
+    const { headTilt, armRaise, armBack } = this.relaxPose
+    if (armRaise === 0) {
+      // Back to plain sitting (standing up re-plays the clips, which set the arms themselves).
+      if (this.armsBent && this.posture() === 'seated') for (const arm of this.arms) arm.bone.quaternion.copy(arm.sit)
+      this.armsBent = false
       return
     }
-    for (const limb of this.limbs) {
-      if (limb.mirror === 0) {
-        // Model forward is +z: a negative turn about x swings the legs forward and up.
-        limb.bone.quaternion.copy(limb.sit).multiply(bend.setFromAxisAngle(X_AXIS, -legLift))
-      } else {
-        // Arms swing up over the shoulders towards the head, then back behind it.
-        bend.setFromAxisAngle(Z_AXIS, limb.mirror * armRaise)
-        limb.bone.quaternion.copy(limb.sit).multiply(bend).premultiply(tilt.setFromAxisAngle(X_AXIS, armBack))
-      }
+    for (const arm of this.arms) {
+      // Arms swing up over the shoulders towards the head, then back behind it.
+      bend.setFromAxisAngle(Z_AXIS, arm.mirror * armRaise)
+      arm.bone.quaternion.copy(arm.sit).multiply(bend).premultiply(tilt.setFromAxisAngle(X_AXIS, armBack))
     }
-    this.limbsBent = true
+    this.armsBent = true
     // The head is rewritten by the idle clip every frame, so the tilt is added to it.
     if (this.head) this.head.quaternion.multiply(bend.setFromAxisAngle(X_AXIS, headTilt))
   }
