@@ -55,6 +55,7 @@ public class ForwardedHeadersTests
         {
             Content = new StringContent(ReadEvent, Encoding.UTF8, "application/json"),
         };
+        request.Headers.Host = "biuro.example.com"; // HSTS skips localhost
         if (forwardedProto is not null) request.Headers.Add("X-Forwarded-Proto", forwardedProto);
         return request;
     }
@@ -80,6 +81,7 @@ public class ForwardedHeadersTests
         var response = await client.SendAsync(Post("https"));
 
         Assert.Equal(HttpStatusCode.Accepted, response.StatusCode);
+        Assert.True(response.Headers.Contains("Strict-Transport-Security"));
     }
 
     [Fact]
@@ -102,6 +104,19 @@ public class ForwardedHeadersTests
         var response = await client.SendAsync(Post("https"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("HTTPS wymagany", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task Forwarded_proto_is_ignored_when_no_known_proxies_configured_and_remote_is_not_loopback()
+    {
+        var (app, client) = await SetupAsync(ProxyIp, knownProxies: "");
+        using var _a = app;
+
+        var response = await client.SendAsync(Post("https"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("HTTPS wymagany", await response.Content.ReadAsStringAsync());
     }
 
     [Fact]

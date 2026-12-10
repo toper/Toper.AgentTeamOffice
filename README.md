@@ -158,6 +158,7 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
    | `ATO_PUBLIC_URL` | publiczny adres https biura, trafia do konfiguracji hooków | `https://gatherclaude.toper.pl` |
    | `ATO_KNOWN_PROXIES` | adresy IP lub sieci CIDR reverse proxy, po przecinku (patrz niżej) | puste (tylko loopback) |
    | `ATO_HOST_PORT` | port hosta, na który mapowany jest port 8080 kontenera | `8086` |
+   | `ATO_IMAGE` | nazwa i tag obrazu (pozwala przypiąć wersję zbudowaną na hoście) | `agent-team-office:latest` |
    | `ATO_DESK_COUNT` | liczba biurek w biurze | `12` |
 
 3. **Deploy the stack.** Portainer zbuduje obraz `agent-team-office:latest` z `deploy/Dockerfile` i uruchomi usługę z `restart: unless-stopped` oraz wolumenem `agent-team-office-data`. Stan zdrowia widać w Portainerze (healthcheck na `/healthz`).
@@ -171,7 +172,7 @@ Dla domeny `gatherclaude.toper.pl` i hosta ze stackiem `192.168.7.20`:
 
 1. **Proxy Hosts → Add Proxy Host**: *Domain Names* `gatherclaude.toper.pl`, *Scheme* `http`, *Forward Hostname / IP* `192.168.7.20`, *Forward Port* `8086`.
 2. Włącz **Websockets Support** (SignalR) i **Block Common Exploits**.
-3. Zakładka **SSL**: certyfikat Let's Encrypt, **Force SSL**, najlepiej też HTTP/2 i HSTS.
+3. Zakładka **SSL**: certyfikat Let's Encrypt, **Force SSL**, HTTP/2. **Nie włączaj HSTS w NPM**: nagłówek `Strict-Transport-Security` wysyła już sama aplikacja, a duplikat jest zbędny.
 4. Zakładka **Advanced**, **wyłącznie**:
 
    ```nginx
@@ -180,13 +181,25 @@ Dla domeny `gatherclaude.toper.pl` i hosta ze stackiem `192.168.7.20`:
 
    > ⚠️ Nie dopisuj tu `proxy_http_version`, `Upgrade`, `Connection`, `Host` ani `X-Forwarded-*`. NPM ustawia je sam, a duplikaty powodują błąd konfiguracji nginx.
 
-5. Ustaw `ATO_KNOWN_PROXIES` na adres maszyny z NPM **tak, jak widzi go kontener** (patrz niżej).
+5. Ustaw `ATO_KNOWN_PROXIES` na adres IP maszyny z NPM (patrz niżej).
 
 ### `ATO_KNOWN_PROXIES`: skąd serwer wie, że jest za HTTPS
 
-TLS kończy się na proxy, więc do kontenera przychodzi zwykły HTTP z nagłówkami `X-Forwarded-For` i `X-Forwarded-Proto`. Serwer wierzy im **tylko** od adresów z `ATO_KNOWN_PROXIES` (lista adresów IP i/lub sieci CIDR, po przecinku, np. `192.168.7.10` albo `192.168.7.10,172.18.0.0/16`). Bez tego ingest dostaje `400 HTTPS wymagany`, a logowanie widzi wszystkich klientów pod jednym adresem.
+TLS kończy się na proxy, więc do kontenera przychodzi zwykły HTTP z nagłówkami `X-Forwarded-For` i `X-Forwarded-Proto`. Serwer wierzy im **tylko** od adresów z `ATO_KNOWN_PROXIES` (adresy IP i/lub sieci CIDR, po przecinku). Bez tego ingest dostaje `400 HTTPS wymagany`, a logowanie działa, lecz wszyscy klienci widoczni są pod jednym adresem IP (limity prób są wtedy wspólne).
 
-Przy mostku Dockera (NAT) adres źródłowy bywa adresem bramy sieci (np. `172.17.0.1` albo `172.18.0.1`), a nie IP maszyny z NPM. Jak sprawdzić: po wdrożeniu wywołaj `curl -i -X POST https://gatherclaude.toper.pl/api/v1/events`. Odpowiedź `401` oznacza, że proxy jest zaufane (brak klucza), a `400 HTTPS wymagany` że nie jest. Przy 400 dopisz do `ATO_KNOWN_PROXIES` sieć mostka Dockera (`docker network inspect <sieć>` pokaże podsieć i bramę), najwygodniej całą podsieć w CIDR.
+**Zalecenie: wpisz jeden adres IP maszyny z NPM**, np. `ATO_KNOWN_PROXIES=192.168.7.10`. Przy domyślnym przekierowaniu portów Dockera (iptables DNAT) kontener zwykle widzi prawdziwy adres źródłowy klientów z sieci LAN, czyli adres maszyny z NPM. Zweryfikuj to: po wdrożeniu wywołaj `curl -i -X POST https://gatherclaude.toper.pl/api/v1/events`. Odpowiedź `401` (brak klucza) oznacza, że proxy jest zaufane, a `400 HTTPS wymagany`, że kontener widzi inny adres niż wpisany. Wtedy sprawdź, jaki adres widzi kontener: `tcpdump -ni any port 8086` na hoście ze stackiem pokaże źródłowy IP żądania przychodzącego z NPM (jeśli to adres bramy Dockera, patrz ostrzeżenie niżej).
+
+> ⚠️ **Nie wpisuj bramy ani podsieci mostka Dockera** (`172.17.0.1`, `172.18.0.0/16`), chyba że port `8086` jest zablokowany firewallem dla wszystkich poza maszyną z NPM. Port jest opublikowany w całej sieci LAN: jeśli kontener widzi NPM pod adresem bramy, to widzi tak samo każdego klienta z LAN, a zaufanie bramie pozwala dowolnemu z nich podrobić `X-Forwarded-For` i `X-Forwarded-Proto` (obejście limitów per IP i wymogu HTTPS).
+
+Ograniczenie portu do NPM na hoście z Dockerem (reguły w łańcuchu `DOCKER-USER`, uruchom jako root; adresy dostosuj; reguły znikają po restarcie, utrwal je np. przez `iptables-persistent`):
+
+```bash
+# 192.168.7.10 = maszyna z NPM, 8086 = ATO_HOST_PORT. Ruch po DNAT filtrujemy po oryginalnym porcie (conntrack).
+iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8086 ! -s 192.168.7.10 -j DROP
+iptables -I DOCKER-USER -s 127.0.0.1 -j RETURN   # opcjonalnie: lokalne testy na hoście
+```
+
+Dopiero po takiej regule możesz bezpiecznie zaufać podsieci mostka w `ATO_KNOWN_PROXIES`.
 
 ### Zwykły nginx
 
@@ -196,7 +209,7 @@ Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB
 
 - Cały stan (konta, hashe kluczy, ustawienia biurek) to jeden plik `agentteamoffice.db` w wolumenie `agent-team-office-data` (w kontenerze `/data`). Kopia: `docker run --rm -v agent-team-office-data:/data -v "$PWD":/backup alpine cp /data/agentteamoffice.db /backup/` (najlepiej przy zatrzymanym kontenerze; pliki `-wal` i `-shm` kopiuj razem z bazą, jeśli istnieją).
 - Stan biura na żywo (kto gdzie siedzi) jest w pamięci i nie jest zapisywany: po restarcie biuro wypełnia się od nowych zdarzeń.
-- Aktualizacja: w Portainerze **Pull and redeploy** (z opcją przebudowania obrazu). Wolumen zostaje.
+- Aktualizacja: w Portainerze **Pull and redeploy** z przebudowaniem obrazu (w pliku compose celowo nie ma `pull_policy: build`, żeby dało się wdrożyć też gotowy, lokalnie zbudowany tag). Wolumen zostaje. Nasze wdrożenie buduje obraz na hoście przez API Portainera z tagiem wersji; tag wskazuje się zmienną `ATO_IMAGE` (domyślnie `agent-team-office:latest`).
 
 ## 🧑‍💻 Instrukcja dla członka zespołu
 
@@ -243,7 +256,7 @@ Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 | 10 | Widoki „Mój profil” i „Admin” | ✅ | [#11](https://github.com/toper/Toper.AgentTeamOffice/pull/11) |
 | 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ✅ | [#12](https://github.com/toper/Toper.AgentTeamOffice/pull/12) |
 | 12 | Postacie na żywo i animacje stanów | ⏳ następne | – |
-| 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ⬜ | – |
+| 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ✅ | [#13](https://github.com/toper/Toper.AgentTeamOffice/pull/13) |
 
 ## 📖 Dokumentacja
 

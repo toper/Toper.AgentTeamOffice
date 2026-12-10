@@ -4,7 +4,10 @@
 # Zmienne ustaw w Portainerze (Environment variables) albo w pliku .env obok tego pliku (nie commituj go).
 services:
   agent-team-office:
-    image: agent-team-office:latest
+    # Domyślnie budowany lokalnie; ATO_IMAGE pozwala przypiąć konkretny tag (np. zbudowany na hoście z wersją).
+    # Celowo bez `pull_policy: build`: wdrożenie z gotowego lokalnego tagu (bez katalogu źródeł) nie może wymuszać budowania.
+    # Przebudowanie: `docker compose up -d --build` albo w Portainerze redeploy z przebudowaniem obrazu.
+    image: ${ATO_IMAGE:-agent-team-office:latest}
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -17,8 +20,11 @@ services:
       # Wymagane przy pierwszym starcie (tworzą konto admina); brak wartości = stack się nie uruchomi.
       ATO_ADMIN_LOGIN: ${ATO_ADMIN_LOGIN:?ustaw ATO_ADMIN_LOGIN}
       ATO_ADMIN_PASSWORD: ${ATO_ADMIN_PASSWORD:?ustaw ATO_ADMIN_PASSWORD}
-      # Adresy IP lub sieci CIDR (po przecinku), od których ufamy X-Forwarded-For/Proto: adres reverse proxy
-      # widziany przez kontener. Bez tego logowanie i ingest po http zwrócą 400 "HTTPS wymagany".
+      # Adresy IP (lub sieci CIDR), po przecinku, od których ufamy X-Forwarded-For/Proto: JEDEN adres maszyny
+      # z reverse proxy (NPM). Bez tego tylko ingest zwraca 400 "HTTPS wymagany" (logowanie działa, ale
+      # wszyscy klienci mają jeden adres IP). UWAGA: nie wpisuj bramy/podsieci Dockera, dopóki port hosta
+      # nie jest ograniczony firewallem do IP proxy: port jest dostępny w całej sieci LAN, więc każdy mógłby
+      # podszyć się pod proxy i fałszować X-Forwarded-* (patrz README).
       ATO_KNOWN_PROXIES: ${ATO_KNOWN_PROXIES:-}
       ATO_DESK_COUNT: ${ATO_DESK_COUNT:-12}
     volumes:

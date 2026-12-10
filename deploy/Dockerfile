@@ -11,9 +11,10 @@ RUN mkdir -p /repo/src/Toper.AgentTeamOffice.Web && npm run build
 # 2. Backend publish (includes wwwroot and hooks/ via the csproj)
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS publish
 WORKDIR /repo
+COPY src/Toper.AgentTeamOffice.Web/Toper.AgentTeamOffice.Web.csproj src/Toper.AgentTeamOffice.Web/
+RUN dotnet restore src/Toper.AgentTeamOffice.Web/Toper.AgentTeamOffice.Web.csproj
 COPY src/ src/
 COPY hooks/ hooks/
-RUN dotnet restore src/Toper.AgentTeamOffice.Web/Toper.AgentTeamOffice.Web.csproj
 COPY --from=frontend /repo/src/Toper.AgentTeamOffice.Web/wwwroot/ src/Toper.AgentTeamOffice.Web/wwwroot/
 RUN dotnet publish src/Toper.AgentTeamOffice.Web/Toper.AgentTeamOffice.Web.csproj -c Release -o /app --no-restore
 

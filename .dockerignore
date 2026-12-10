@@ -2,11 +2,13 @@
 .superpowers/
 secrets/
 .env
-*.env
+**/*.env
+.env.*
+**/.env.*
 **/.env
-*.db
-*.db-shm
-*.db-wal
+**/*.db
+**/*.db-shm
+**/*.db-wal
 **/bin/
 **/obj/
 **/node_modules/
