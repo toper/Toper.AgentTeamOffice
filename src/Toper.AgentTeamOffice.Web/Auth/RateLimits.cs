@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net;
 using System.Text.Json;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace Toper.AgentTeamOffice.Web.Auth;
@@ -13,6 +14,9 @@ public static class RateLimits
 
     private const string LoginItemKey = "ato.login";
     private const int LoginAttempts = 10;
+
+    /// <summary>A login body is a few dozen bytes; it is read before rate limiting, so it must stay small.</summary>
+    public const int MaxLoginBodyBytes = 4096;
 
     public static IServiceCollection AddOfficeRateLimits(this IServiceCollection services)
     {
@@ -49,13 +53,22 @@ public static class RateLimits
     /// <summary>
     /// Must run before UseRateLimiter: extracts the login name from the JSON body so the
     /// "login" policy can partition by IP + login (partitioners are synchronous).
+    /// Bodies over <see cref="MaxLoginBodyBytes"/> get 413 before anything is parsed.
     /// </summary>
     public static IApplicationBuilder UseLoginRateLimitKey(this IApplicationBuilder app) =>
         app.Use(async (ctx, next) =>
         {
             if (HttpMethods.IsPost(ctx.Request.Method) && ctx.Request.Path.Equals("/api/auth/login"))
             {
-                ctx.Request.EnableBuffering();
+                if (ctx.Request.ContentLength > MaxLoginBodyBytes)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    return;
+                }
+                if (ctx.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit)
+                    limit.MaxRequestBodySize = MaxLoginBodyBytes;
+                // bufferLimit also covers bodies without Content-Length (chunked) and hosts without the feature.
+                ctx.Request.EnableBuffering(bufferThreshold: MaxLoginBodyBytes, bufferLimit: MaxLoginBodyBytes);
                 try
                 {
                     using var doc = await JsonDocument.ParseAsync(ctx.Request.Body);
@@ -67,6 +80,11 @@ public static class RateLimits
                     }
                 }
                 catch (JsonException) { }
+                catch (Exception e) when (e is IOException or BadHttpRequestException)
+                {
+                    ctx.Response.StatusCode = StatusCodes.Status413PayloadTooLarge;
+                    return;
+                }
                 ctx.Request.Body.Position = 0;
             }
             await next();

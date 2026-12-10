@@ -11,4 +11,12 @@ public class User
     public bool IsAdmin { get; set; }
     public bool IsActive { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; }
+
+    /// <summary>
+    /// Copied into the auth cookie at login; a cookie whose stamp no longer matches is rejected.
+    /// Rotated on password change/reset and on deactivation, which ends all existing sessions.
+    /// </summary>
+    public string SecurityStamp { get; set; } = NewSecurityStamp();
+
+    public static string NewSecurityStamp() => Guid.NewGuid().ToString("N");
 }

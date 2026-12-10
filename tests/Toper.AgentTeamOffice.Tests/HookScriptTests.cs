@@ -185,19 +185,7 @@ public class HookScriptTests
         var fake = Directory.CreateTempSubdirectory("ato-fake-git-");
         try
         {
-            var marker = Path.Combine(fake.FullName, "called");
-            if (script == Ps1)
-            {
-                File.WriteAllText(Path.Combine(fake.FullName, "git.cmd"),
-                    "@echo off\r\necho x> \"%~dp0called\"\r\nping -n 11 127.0.0.1 >nul\r\n");
-            }
-            else
-            {
-                File.WriteAllText(Path.Combine(fake.FullName, "git"),
-                    "#!/bin/sh\ntouch \"$(dirname \"$0\")/called\"\nsleep 10\n");
-                if (!OperatingSystem.IsWindows())
-                    File.SetUnixFileMode(Path.Combine(fake.FullName, "git"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-            }
+            var marker = WriteHangingGit(fake.FullName, script);
             var stdin = JsonSerializer.Serialize(new
             {
                 session_id = "sess-slow-git",
@@ -316,6 +304,112 @@ public class HookScriptTests
         var session = Assert.Single(sessions);
         Assert.Equal("sess-e2e-" + script, session.SessionId);
         Assert.Equal("Zażółć gęślą", session.Folder);
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh)]
+    public async Task Title_is_left_out_when_ATO_SEND_TITLE_is_0(string script)
+    {
+        var off = await RunAsync(script, Fixture("prompt-with-title"), new Dictionary<string, string>
+        {
+            ["ATO_DRY_RUN"] = "1",
+            ["ATO_SEND_TITLE"] = "0",
+        });
+        var on = await DryRunAsync(script, Fixture("prompt-with-title")); // unset = send
+
+        Assert.Equal(0, off.ExitCode);
+        Assert.Equal("", off.Stderr);
+        var payload = JsonDocument.Parse(off.Stdout).RootElement;
+        Assert.False(payload.TryGetProperty("title", out _));
+        Assert.Equal("UserPromptSubmit", Field(payload, "event"));
+        Assert.Equal("Naprawa logowania", Field(on, "title"));
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh)]
+    public async Task Never_sends_the_key_over_plain_http_to_a_non_loopback_host(string script)
+    {
+        // 127.0.0.2 routes locally like 127.0.0.1, but it is not one of the allowed loopback names
+        // (localhost, 127.0.0.1, ::1), so the hook must treat it as a remote host.
+        var listener = new TcpListener(IPAddress.Parse("127.0.0.2"), 0);
+        try { listener.Start(); }
+        catch (SocketException) { return; } // the OS (e.g. macOS) does not route 127.0.0.2
+        try
+        {
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            async Task<bool> ConnectedAsync(string url)
+            {
+                var run = await RunAsync(script, Fixture("pretool-read-main"), new Dictionary<string, string>
+                {
+                    ["ATO_URL"] = url,
+                    ["ATO_KEY"] = "ato_abcdefgh_secret",
+                });
+                Assert.Equal(0, run.ExitCode);
+                Assert.Equal("", run.Stdout);
+                Assert.Equal("", run.Stderr);
+                var pending = listener.Pending();
+                while (listener.Pending()) listener.AcceptTcpClient().Dispose();
+                return pending;
+            }
+
+            Assert.False(await ConnectedAsync($"http://127.0.0.2:{port}"), "the key was sent over plain http");
+            // control: the same host over https is contacted (TLS then fails against the raw listener)
+            Assert.True(await ConnectedAsync($"https://127.0.0.2:{port}"), "https to the same host did not connect");
+        }
+        finally
+        {
+            listener.Stop();
+        }
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    public async Task Exits_within_5_5s_when_both_git_and_server_hang(string script)
+    {
+        var fake = Directory.CreateTempSubdirectory("ato-fake-git-");
+        var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        try
+        {
+            var marker = WriteHangingGit(fake.FullName, script);
+            var stdin = JsonSerializer.Serialize(new { session_id = "sess-slow", cwd = fake.FullName, hook_event_name = "SessionStart" });
+
+            var run = await RunAsync(script, stdin, new Dictionary<string, string>
+            {
+                ["ATO_URL"] = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}",
+                ["ATO_KEY"] = "ato_abcdefgh_secret",
+            }, prependPath: fake.FullName);
+
+            Assert.Equal(0, run.ExitCode);
+            Assert.True(File.Exists(marker), "the fake git was not invoked");
+            Assert.True(listener.Pending(), "the request did not reach the hanging server");
+            Assert.True(run.Elapsed <= TimeSpan.FromSeconds(5.5), $"took {run.Elapsed.TotalSeconds:F2} s");
+        }
+        finally
+        {
+            listener.Stop();
+            try { fake.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    /// <summary>Writes a fake <c>git</c> that records that it ran (returns the marker path), then sleeps 10 s.</summary>
+    private static string WriteHangingGit(string dir, string script)
+    {
+        if (script == Ps1)
+        {
+            File.WriteAllText(Path.Combine(dir, "git.cmd"),
+                "@echo off\r\necho x> \"%~dp0called\"\r\nping -n 11 127.0.0.1 >nul\r\n");
+        }
+        else
+        {
+            File.WriteAllText(Path.Combine(dir, "git"),
+                "#!/bin/sh\ntouch \"$(dirname \"$0\")/called\"\nsleep 10\n");
+            if (!OperatingSystem.IsWindows())
+                File.SetUnixFileMode(Path.Combine(dir, "git"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        }
+        return Path.Combine(dir, "called");
     }
 
     private static void Git(string dir, params string[] args)

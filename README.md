@@ -91,7 +91,7 @@ Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa
 - **nazwa** narzędzia (np. `Grep`)
 - **ostatni człon** katalogu (np. `api`)
 - gałąź gita
-- tytuł sesji
+- tytuł sesji nadany przez Claude Code (może streszczać pierwszy prompt; `ATO_SEND_TITLE=0` go wyłącza)
 
 </td><td>
 
@@ -105,7 +105,9 @@ Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa
 </td></tr>
 </table>
 
-Do tego: tylko HTTPS, klucze i hasła przechowywane wyłącznie jako hashe, cała strona za logowaniem, limity prób logowania i zapytań.
+Kto nie chce wysyłać tytułu sesji, dopisuje w `env` w `~/.claude/settings.json` zmienną `"ATO_SEND_TITLE": "0"` (domyślnie nieustawiona, czyli tytuł jest wysyłany; serwer jej nie generuje).
+
+Do tego: tylko HTTPS (skrypt hooka nie wyśle klucza zwykłym HTTP do innego hosta niż `localhost` / `127.0.0.1` / `::1`), klucze i hasła przechowywane wyłącznie jako hashe, cała strona za logowaniem, zmiana lub reset hasła kończy pozostałe sesje, limity prób logowania i zapytań.
 
 ## 🏗️ Architektura
 
@@ -156,12 +158,19 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
    | Zmienna | Znaczenie | Domyślnie |
    |---|---|---|
    | `ATO_ADMIN_LOGIN` | login pierwszego admina (**wymagane**) | – |
-   | `ATO_ADMIN_PASSWORD` | hasło pierwszego admina (**wymagane**) | – |
-   | `ATO_PUBLIC_URL` | publiczny adres https biura, trafia do konfiguracji hooków | `https://gatherclaude.toper.pl` |
+   | `ATO_ADMIN_PASSWORD` | hasło pierwszego admina, min. 10 znaków (**wymagane**) | – |
+   | `ATO_PUBLIC_URL` | publiczny adres https biura, np. `https://biuro.example.com`; trafia do konfiguracji hooków | – (**wymagane**) |
    | `ATO_KNOWN_PROXIES` | adresy IP lub sieci CIDR reverse proxy, po przecinku (patrz niżej) | puste (tylko loopback) |
    | `ATO_HOST_PORT` | port hosta, na który mapowany jest port 8080 kontenera | `8086` |
    | `ATO_IMAGE` | nazwa i tag obrazu (pozwala przypiąć wersję zbudowaną na hoście) | `agent-team-office:latest` |
    | `ATO_DESK_COUNT` | liczba biurek w biurze | `12` |
+   | `ATO_ACTIVE_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń pracująca postać przechodzi w spoczynek | `10` |
+   | `ATO_IDLE_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń sesja w spoczynku znika z biura | `30` |
+   | `ATO_SUBAGENT_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń subagent znika z biura | `10` |
+   | `ATO_INGEST_PER_KEY_PER_SECOND` | limit zdarzeń na sekundę na klucz API (chwilowo do 2×) | `20` |
+   | `ATO_DATA_DIR` | katalog danych (baza SQLite, klucze ciasteczek `dp-keys/`); dla `docker run` / poza Dockerem, compose go nie przekazuje i montuje wolumen w `/data` | `/data` |
+
+   Liczby muszą być większe od zera: zero lub liczba ujemna oznacza wartość domyślną (z ostrzeżeniem w logu). Hasło `ATO_ADMIN_PASSWORD` jest sprawdzane tylko przy zakładaniu pierwszego admina: za krótkie zatrzymuje start z czytelnym błędem, a przy istniejącej bazie nie ma znaczenia.
 
 3. **Deploy the stack.** Portainer zbuduje obraz `agent-team-office:latest` z `deploy/Dockerfile` i uruchomi usługę z `restart: unless-stopped` oraz wolumenem `agent-team-office-data`. Stan zdrowia widać w Portainerze (healthcheck na `/healthz`).
 4. **Najpierw ustaw poprawnie `ATO_KNOWN_PROXIES`** (sekcja niżej) i sprawdź `curl` z tej sekcji: bez tego API odrzuca żądania z proxy. Potem wejdź na adres biura i zaloguj się kontem z `ATO_ADMIN_LOGIN` / `ATO_ADMIN_PASSWORD`. Konto admina powstaje przy pierwszym starcie; zmiana tych zmiennych później **nie** zmienia istniejącego konta. Hasło zmienisz w „Mój profil”. W panelu „Admin” dodaj konta kolegom i przypisz im biurka.
@@ -170,16 +179,16 @@ Bez Portainera: `docker compose -f deploy/docker-compose.yml up -d --build` (zmi
 
 ```bash
 docker build -f deploy/Dockerfile -t agent-team-office:latest .
-docker run -d --name agent-team-office --restart unless-stopped   -p 8086:8080 -v agent-team-office-data:/data   -e ATO_PUBLIC_URL=https://gatherclaude.toper.pl   -e ATO_KNOWN_PROXIES=192.168.7.10   --env-file ato.env   agent-team-office:latest
+docker run -d --name agent-team-office --restart unless-stopped   -p 8086:8080 -v agent-team-office-data:/data   -e ATO_PUBLIC_URL=https://biuro.example.com   -e ATO_KNOWN_PROXIES=<IP-NPM>   --env-file ato.env   agent-team-office:latest
 ```
 
 gdzie `ato.env` (nie commituj go) zawiera `ATO_ADMIN_LOGIN=...` i `ATO_ADMIN_PASSWORD=...` (można je też podać przez `-e`).
 
 ### Reverse proxy: Nginx Proxy Manager
 
-Dla domeny `gatherclaude.toper.pl` i hosta ze stackiem `192.168.7.20`:
+Dla domeny `biuro.example.com` i hosta ze stackiem `<IP-hosta>`:
 
-1. **Proxy Hosts → Add Proxy Host**: *Domain Names* `gatherclaude.toper.pl`, *Scheme* `http`, *Forward Hostname / IP* `192.168.7.20`, *Forward Port* `8086`.
+1. **Proxy Hosts → Add Proxy Host**: *Domain Names* `biuro.example.com`, *Scheme* `http`, *Forward Hostname / IP* `<IP-hosta>`, *Forward Port* `8086`.
 2. Włącz **Websockets Support** (SignalR) i **Block Common Exploits**.
 3. Zakładka **SSL**: certyfikat Let's Encrypt, **Force SSL**, HTTP/2. **Nie włączaj HSTS w NPM**: nagłówek `Strict-Transport-Security` wysyła już sama aplikacja, a duplikat jest zbędny.
 4. Zakładka **Advanced**, **wyłącznie**:
@@ -196,16 +205,16 @@ Dla domeny `gatherclaude.toper.pl` i hosta ze stackiem `192.168.7.20`:
 
 TLS kończy się na proxy, więc do kontenera przychodzi zwykły HTTP z nagłówkami `X-Forwarded-For` i `X-Forwarded-Proto`. Serwer wierzy im **tylko** od adresów z `ATO_KNOWN_PROXIES` (adresy IP i/lub sieci CIDR, po przecinku). Poza trybem Development aplikacja odrzuca po zwykłym HTTP całe API, SignalR i `/hooks` (`400 HTTPS wymagany`; `/healthz` i pliki statyczne działają). **Bez poprawnego `ATO_KNOWN_PROXIES` za proxy nie zadziała więc ani logowanie, ani ingest, ani strona biura po załadowaniu**, a limity per IP widziałyby tylko adres proxy.
 
-**Zalecenie: wpisz jeden adres IP maszyny z NPM**, np. `ATO_KNOWN_PROXIES=192.168.7.10`. Przy domyślnym przekierowaniu portów Dockera (iptables DNAT) kontener zwykle widzi prawdziwy adres źródłowy klientów z sieci LAN, czyli adres maszyny z NPM. Zweryfikuj to zaraz po wdrożeniu: `curl -i -X POST https://gatherclaude.toper.pl/api/v1/events`. Odpowiedź `401` (brak klucza) oznacza, że proxy jest zaufane, a `400 HTTPS wymagany`, że kontener widzi inny adres niż wpisany (strona logowania też nie będzie działać). Wtedy sprawdź, jaki adres widzi kontener: `tcpdump -ni any port 8086` na hoście ze stackiem pokaże źródłowy IP żądania przychodzącego z NPM (jeśli to adres bramy Dockera, patrz ostrzeżenie niżej).
+**Zalecenie: wpisz jeden adres IP maszyny z NPM**, np. `ATO_KNOWN_PROXIES=<IP-NPM>`. Przy domyślnym przekierowaniu portów Dockera (iptables DNAT) kontener zwykle widzi prawdziwy adres źródłowy klientów z sieci LAN, czyli adres maszyny z NPM. Zweryfikuj to zaraz po wdrożeniu: `curl -i -X POST https://biuro.example.com/api/v1/events`. Odpowiedź `401` (brak klucza) oznacza, że proxy jest zaufane, a `400 HTTPS wymagany`, że kontener widzi inny adres niż wpisany (strona logowania też nie będzie działać). Wtedy sprawdź, jaki adres widzi kontener: `tcpdump -ni any port 8086` na hoście ze stackiem pokaże źródłowy IP żądania przychodzącego z NPM (jeśli to adres bramy Dockera, patrz ostrzeżenie niżej).
 
 > ⚠️ **Nie wpisuj bramy ani podsieci mostka Dockera** (`172.17.0.1`, `172.18.0.0/16`), chyba że port `8086` jest zablokowany firewallem dla wszystkich poza maszyną z NPM. Port jest opublikowany w całej sieci LAN: jeśli kontener widzi NPM pod adresem bramy, to widzi tak samo każdego klienta z LAN, a zaufanie bramie pozwala dowolnemu z nich podrobić `X-Forwarded-For` i `X-Forwarded-Proto` (obejście limitów per IP i wymogu HTTPS).
 
 Ograniczenie portu do NPM na hoście z Dockerem (reguły w łańcuchu `DOCKER-USER`, uruchom jako root; adresy dostosuj; reguły znikają po restarcie, utrwal je np. przez `iptables-persistent`):
 
 ```bash
-# 192.168.7.10 = maszyna z NPM, 8086 = ATO_HOST_PORT. Filtrujemy tylko NOWE połączenia na oryginalny port (conntrack), żeby nie odrzucić odpowiedzi kontenera.
+# <IP-NPM> = adres maszyny z NPM, 8086 = ATO_HOST_PORT. Filtrujemy tylko NOWE połączenia na oryginalny port (conntrack), żeby nie odrzucić odpowiedzi kontenera.
 # Reguła RETURN wstawiona później ląduje wyżej, więc działa przed DROP.
-iptables -I DOCKER-USER -p tcp -m conntrack --ctstate NEW --ctorigdstport 8086 ! -s 192.168.7.10 -j DROP
+iptables -I DOCKER-USER -p tcp -m conntrack --ctstate NEW --ctorigdstport 8086 ! -s <IP-NPM> -j DROP
 iptables -I DOCKER-USER -s 127.0.0.1 -j RETURN   # opcjonalnie: lokalne testy na hoście
 ```
 
@@ -221,6 +230,7 @@ Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB
   `docker run --rm -v agent-team-office-data:/data -v "$PWD":/backup alpine sh -c 'cp /data/agentteamoffice.db* /backup/'`
   i uruchom kontener ponownie. Bez zatrzymywania użyj kopii spójnej: `sqlite3 /data/agentteamoffice.db ".backup /backup/agentteamoffice.db"` (w kontenerze nie ma `sqlite3`, uruchom go w osobnym kontenerze z zamontowanym wolumenem).
 - **Przywracanie:** zatrzymaj kontener, usuń z wolumenu stare `agentteamoffice.db*` i wgraj kopię (`cp` zestawu `agentteamoffice.db*` z powrotem do `/data` przez tymczasowy kontener jak wyżej; po `.backup` wystarczy sam plik `.db`), po czym uruchom kontener.
+- W tym samym wolumenie, w katalogu `dp-keys/`, leżą klucze podpisujące ciasteczka logowania: dzięki nim redeploy nie wylogowuje użytkowników. Kopiuj je razem z bazą (bez nich po przywróceniu każdy zaloguje się raz jeszcze).
 - Stan biura na żywo (kto gdzie siedzi) jest w pamięci i nie jest zapisywany: po restarcie biuro wypełnia się od nowych zdarzeń.
 - Aktualizacja: w Portainerze **Pull and redeploy** z przebudowaniem obrazu (w pliku compose celowo nie ma `pull_policy: build`, żeby dało się wdrożyć też gotowy, lokalnie zbudowany tag). Wolumen zostaje. Nasze wdrożenie buduje obraz na hoście przez API Portainera z tagiem wersji; tag wskazuje się zmienną `ATO_IMAGE` (domyślnie `agent-team-office:latest`).
 
@@ -234,7 +244,7 @@ Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB
 
 Hook działa asynchronicznie i milczy przy błędach, więc wyłączony serwer nie spowalnia Claude Code. Klucz możesz w każdej chwili unieważnić w „Mój profil”.
 
-Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, ostatni człon katalogu, gałąź, tytuł sesji) i nic poza nią.
+Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, ostatni człon katalogu, gałąź, tytuł sesji) i nic poza nią. Tytuł sesji nadaje Claude Code i może on streszczać pierwszy prompt: żeby go nie wysyłać, dopisz w `env` zmienną `"ATO_SEND_TITLE": "0"`.
 
 ## 🔬 Zweryfikowane pola
 
@@ -243,7 +253,7 @@ Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej 
 | Pytanie | Wynik |
 |---|---|
 | (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | Działa: komenda z konfiguracji uruchamia `ato-hook.ps1`, zdarzenia docierają do serwera. |
-| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł, nigdy fragment promptu) | W trybie `claude -p` nie przychodzi – tabliczka pokazuje tylko `folder · gałąź`, fragment promptu nigdy nie jest wysyłany. Sesja interaktywna: do potwierdzenia. |
+| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł) | W trybie `claude -p` nie przychodzi – tabliczka pokazuje tylko `folder · gałąź`. Sesja interaktywna: do potwierdzenia. Tytuł nadaje Claude Code i może on streszczać pierwszy prompt (sam prompt nie jest wysyłany); `ATO_SEND_TITLE=0` wyłącza wysyłanie tytułu. |
 | (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | Tak: subagent pojawia się jako „Imię · Explore”, jego narzędzia zmieniają jego stan (Glob/Grep → biblioteka, Bash → komputer), `SubagentStop` go usuwa. |
 | (d) Jakie wartości przyjmuje `notification_type` | Nie wystąpiło w teście (`claude -p` nie pyta o zgodę); obsługiwane `permission_prompt` i `idle_prompt`. |
 | (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | Start skryptu ok. 0,3 s; delta na żywo ok. 1–2 s po zdarzeniu. Odczyty trwają ok. 0,1 s, dlatego frontend wygładza krótkie wizyty w bibliotece. |

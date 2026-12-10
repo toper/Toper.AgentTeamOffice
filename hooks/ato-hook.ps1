@@ -5,12 +5,16 @@
 # last segment of cwd, git branch, session title) to POST $env:ATO_URL/api/v1/events.
 # Prompts, tool_input, tool_response, paths and commands are never read into the payload.
 #
-# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it.
-# Always exits 0 and prints nothing (outside dry-run). Request timeout 3 s; the script never waits longer.
+# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it;
+# ATO_SEND_TITLE=0 leaves out the session title (it may summarize the first prompt).
+# The key is sent only over https; plain http is allowed only for localhost / 127.0.0.1 / ::1.
+# Always exits 0 and prints nothing (outside dry-run). Request timeout 3 s, and the script as a whole
+# stops waiting 4.5 s after it started (Claude Code gives async hooks 5 s).
 # This file must stay pure ASCII (Windows PowerShell 5.1 reads BOM-less scripts in the ANSI code page).
 
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
+$Clock = [System.Diagnostics.Stopwatch]::StartNew()
 
 $Client = 'ps1/1.0.0'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
@@ -83,7 +87,7 @@ try {
     }
     if ($eventName -eq 'Notification') { $fields.notificationType = Get-Text $hook 'notification_type' }
     if ($eventName -eq 'SessionStart' -or $eventName -eq 'UserPromptSubmit') { $fields.branch = Get-Branch $cwd }
-    if ($eventName -eq 'UserPromptSubmit') { $fields.title = Get-Text $hook 'session_title' }
+    if ($eventName -eq 'UserPromptSubmit' -and $env:ATO_SEND_TITLE -ne '0') { $fields.title = Get-Text $hook 'session_title' }
     foreach ($name in $fields.Keys) {
         if ($null -ne $fields[$name]) { $payload[$name] = $fields[$name] }
     }
@@ -102,6 +106,10 @@ try {
     }
 
     if (-not $env:ATO_URL -or -not $env:ATO_KEY) { exit 0 }
+    # The Bearer key must never travel in cleartext: plain http only to the local machine.
+    $target = $null
+    if (-not [Uri]::TryCreate($env:ATO_URL, [UriKind]::Absolute, [ref]$target)) { exit 0 }
+    if ($target.Scheme -ne 'https' -and @('localhost', '127.0.0.1', '[::1]', '::1') -notcontains $target.Host) { exit 0 }
 
     Add-Type -AssemblyName System.Net.Http
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -114,8 +122,10 @@ try {
     $content = New-Object System.Net.Http.ByteArrayContent -ArgumentList (, $body)
     $content.Headers.ContentType = [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse('application/json; charset=utf-8')
     $url = $env:ATO_URL.TrimEnd('/') + '/api/v1/events'
-    # Hard bound: wait at most 3 s for the request, then exit regardless of its state.
+    # Hard bound: wait at most 3 s for the request and never past 4.5 s since the start, then exit
+    # regardless of its state.
+    $waitMs = [Math]::Max(0, [Math]::Min(3000, 4500 - [int]$Clock.ElapsedMilliseconds))
     $task = $http.PostAsync($url, $content)
-    [void]$task.Wait(3000)
+    [void]$task.Wait([int]$waitMs)
 } catch { }
 exit 0

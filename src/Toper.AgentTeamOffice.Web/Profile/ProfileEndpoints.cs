@@ -51,9 +51,11 @@ public static class ProfileEndpoints
             return Results.NoContent();
         });
 
-        group.MapPost("/password", async (ChangePasswordRequest body, ClaimsPrincipal principal, AppDbContext db, IPasswordHasher<User> hasher) =>
+        group.MapPost("/password", async (ChangePasswordRequest body, ClaimsPrincipal principal, AppDbContext db,
+            IPasswordHasher<User> hasher, HttpContext http) =>
         {
-            if (string.IsNullOrEmpty(body.Current) || body.New is null || body.New.Length < MinPasswordLength)
+            if (string.IsNullOrEmpty(body.Current) || body.New is null
+                || body.New.Length < MinPasswordLength || body.New.Length > Admin.AdminEndpoints.MaxPasswordLength)
                 return Results.BadRequest();
 
             var user = await db.Users.FirstAsync(u => u.Id == UserId(principal));
@@ -61,7 +63,9 @@ public static class ProfileEndpoints
                 return Results.BadRequest();
 
             user.PasswordHash = hasher.HashPassword(user, body.New);
+            user.SecurityStamp = User.NewSecurityStamp(); // ends the user's other sessions
             await db.SaveChangesAsync();
+            await AuthEndpoints.SignInAsync(http, user); // this session continues with the new stamp
             return Results.NoContent();
         });
 
