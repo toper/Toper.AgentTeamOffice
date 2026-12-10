@@ -83,7 +83,8 @@ secure_target() {
   scheme=${1%%://*}
   case "$scheme" in [Hh][Tt][Tt][Pp][Ss]) return 0 ;; esac
   rest=${1#*://}
-  rest=${rest%%/*}
+  # Authority ends at the first '/', '?' or '#'; only then strip userinfo, so "evil#@localhost" is not localhost.
+  rest=${rest%%[/?#]*}
   rest=${rest##*@}
   case "$rest" in
     \[*) host="${rest%%]*}]" ;;
