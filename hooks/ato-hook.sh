@@ -25,7 +25,7 @@
 #                plugin option: claude plugin configure biuro --values-stdin; prints one or two lines of text
 # Configuration: JSON {"url": "https://...", "enrollCode": "..."} from $ATO_PLUGIN_CONFIG, by default
 # <script dir>/../config.json; missing or unreadable = exit 0 without output.
-# Files in CLAUDE_PLUGIN_DATA (created with umask 077): klucz (the key, one line), imie (the registered name).
+# Files in CLAUDE_PLUGIN_DATA (mode 600, the dir 700): klucz (the key, one line), imie (the registered name).
 # Environment: CLAUDE_PLUGIN_OPTION_DISPLAY_NAME (name for the first enrollment only; later the stored one wins),
 # CLAUDE_PLUGIN_OPTION_SEND_TITLE (false / 0 = no session title, like ATO_SEND_TITLE=0), ATO_DRY_RUN=1 as above,
 # ATO_OPEN_WITH (tests only: program that gets the link as its only argument instead of the browser).
@@ -252,9 +252,19 @@ read_key() {
   valid_key "$key" && printf '%s' "$key"
 }
 
-# Writes $2 to the file $1 in the plugin data dir, created readable only by the user.
+# Writes $2 to the file $1 in the plugin data dir, readable only by the user. umask covers only newly created
+# files and dirs, so the modes are also set explicitly (an existing file keeps its old mode on redirection);
+# chmod is best effort and never fails the write.
 write_data() {
-  ( umask 077 && mkdir -p "$CLAUDE_PLUGIN_DATA" && printf '%s' "$2" >"$CLAUDE_PLUGIN_DATA/$1" )
+  (
+    umask 077 && mkdir -p "$CLAUDE_PLUGIN_DATA" || exit 1
+    chmod 700 "$CLAUDE_PLUGIN_DATA" 2>/dev/null
+    # Before writing too, so new content never sits in a file others can read.
+    [ -e "$CLAUDE_PLUGIN_DATA/$1" ] && chmod 600 "$CLAUDE_PLUGIN_DATA/$1" 2>/dev/null
+    printf '%s' "$2" >"$CLAUDE_PLUGIN_DATA/$1" || exit 1
+    chmod 600 "$CLAUDE_PLUGIN_DATA/$1" 2>/dev/null
+    exit 0
+  )
 }
 
 # Sets CFG_URL / CFG_CODE from config.json; fails when it is missing, unreadable or its url may not carry secrets.
@@ -297,7 +307,8 @@ plugin_event() {
     return 0
   fi
   status=$(request POST /api/v1/events "$payload" 3 "$key")
-  # 401 = the key was revoked: drop it, unless a newer one was written meanwhile.
+  # 401 = the key was revoked: drop it (unless a newer one was written meanwhile); by design re-enrollment
+  # happens only at the next SessionStart (enroll mode), so tool hooks are never slowed down.
   if [ "$status" = 401 ] && [ "$(read_key)" = "$key" ]; then
     rm -f "$KEY_FILE"
   fi

@@ -174,6 +174,38 @@ public class HookPluginModeTests
     }
 
     [Theory]
+    [HookScriptData(Sh, UnixOnly = true)]
+    public async Task Enroll_makes_existing_files_private(string script)
+    {
+        // umask only covers new files: a key written into an existing 0644 file must still end up 0600.
+        var code = NewCode();
+        var (app, address) = StartServer(code);
+        using var _ = app;
+        using var plugin = new Plugin(address, code);
+        File.WriteAllText(plugin.KeyFile, "stale\n"); // malformed key: enrollment runs and overwrites it
+        File.WriteAllText(plugin.NameFile, "Anna");
+        if (!OperatingSystem.IsWindows())
+        {
+            var shared = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead;
+            File.SetUnixFileMode(plugin.KeyFile, shared);
+            File.SetUnixFileMode(plugin.NameFile, shared);
+            File.SetUnixFileMode(plugin.DataDir, shared | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
+        }
+
+        var run = await EnrollAsync(script, plugin, "Anna");
+
+        Assert.Equal(Registered + "Anna", SystemMessage(run));
+        Assert.StartsWith("ato_", plugin.Key);
+        if (!OperatingSystem.IsWindows())
+        {
+            var owner = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            Assert.Equal(owner, File.GetUnixFileMode(plugin.KeyFile));
+            Assert.Equal(owner, File.GetUnixFileMode(plugin.NameFile));
+            Assert.Equal(owner | UnixFileMode.UserExecute, File.GetUnixFileMode(plugin.DataDir));
+        }
+    }
+
+    [Theory]
     [HookScriptData(Ps1)]
     [HookScriptData(Sh, UnixOnly = true)]
     public async Task Enroll_with_existing_key_does_nothing(string script)

@@ -250,7 +250,8 @@ function Send-PluginEvent {
     if ($dryRun) { Write-Line $json; return }
 
     $response = Invoke-Office 'POST' ($config.Url + '/api/v1/events') $json $key 3000
-    # 401 = the key was revoked: drop it, unless a newer one was written meanwhile.
+    # 401 = the key was revoked: drop it (unless a newer one was written meanwhile); by design re-enrollment
+    # happens only at the next SessionStart (enroll mode), so tool hooks are never slowed down.
     if ($null -ne $response -and $response.Status -eq 401 -and (Get-Key) -ceq $key) {
         Remove-Item -LiteralPath ([IO.Path]::Combine($PluginData, 'klucz')) -Force
     }
