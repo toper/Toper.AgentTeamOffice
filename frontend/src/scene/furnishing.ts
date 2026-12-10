@@ -135,6 +135,16 @@ function buildGlazedWall(track: Track, width: number, depth: number): Group {
 /** Height of the desk top (name plates sit on it). */
 export const deskTop = (assets: OfficeAssets) => assets.furniture.desk.size.y
 
+/** The screen faces of a desk's monitors (Kenney material "metal"), to light them up or dim them. */
+export function monitorScreens(desk: Group): Mesh[] {
+  const screens: Mesh[] = []
+  for (const monitor of desk.children.filter(c => c.userData.monitor))
+    monitor.traverse(o => {
+      if (o instanceof Mesh && !Array.isArray(o.material) && o.material.name === 'metal') screens.push(o)
+    })
+  return screens
+}
+
 /** White desk with two monitors, keyboard, mouse and a black office chair. */
 export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   const { furniture } = assets
@@ -150,6 +160,7 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
     monitor.scale.setScalar(0.85)
     monitor.position.set(side * 0.34, top, -deskDepth / 2 + 0.2)
     monitor.rotation.y = -side * 0.22 // both turned slightly towards the seat
+    monitor.userData.monitor = true
     group.add(monitor)
   }
   group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.15], top))

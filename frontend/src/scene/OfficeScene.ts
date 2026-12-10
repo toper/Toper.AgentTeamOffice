@@ -3,6 +3,7 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
+  MeshStandardMaterial,
   OrthographicCamera,
   PCFShadowMap,
   Scene,
@@ -10,11 +11,16 @@ import {
   WebGLRenderer,
 } from 'three'
 import { CSS2DRenderer, type CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
-import type { UserView } from '../api/types'
+import type { Mesh } from 'three'
+import type { SessionView, SubagentView, UserView } from '../api/types'
 import { loadAssets, type OfficeAssets } from './assets'
-import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskTop, PALETTE, type Track } from './furnishing'
-import { createLabel } from './labels'
+import { Character, type CharacterContext } from './Character'
+import { planCharacters, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
+import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
+import { createLabel, createPlate } from './labels'
 import type { OfficeLayout } from './layout'
+import { ShelfSpots } from './paths'
+import { ShirtTints } from './tint'
 
 // Classic isometric view: 45° around the vertical axis, ~35.26° down (camera on the (1,1,1) diagonal).
 const VIEW_DIRECTION = new Vector3(1, 1, 1).normalize()
@@ -25,20 +31,43 @@ const SCREEN_RIGHT = new Vector3(1, 0, -1).normalize()
 const SCREEN_UP_ON_GROUND = new Vector3(-1, 0, -1).normalize().divideScalar(Math.sin(ELEVATION))
 const MIN_ZOOM = 0.6
 const MAX_ZOOM = 3
+/** While characters only play their in-place clips, frames are drawn at this rate; walking gets every frame. */
+const IDLE_FPS = 24
+/** Longest step fed to animations after a pause (e.g. a frame dropped by the browser). */
+const MAX_FRAME_SECONDS = 0.1
+/** Below this zoom the labels show less (no title lines, no subagent names): CSS class `far`. */
+const FAR_ZOOM = 1.5
 
+/** Live office state the characters are planned from (store contents). */
+export interface OfficeInput {
+  sessions: SessionView[]
+  subagents: SubagentView[]
+}
 
 interface DeskObjects {
   group: Group
   plate?: CSS2DObject
   /** Name + colour the plate shows, to skip no-op updates. */
   plateKey?: string
+  /** Task plate of the main session above the desk. */
+  task?: CSS2DObject
+  taskKey?: string
+  /** "+N" for subagents beyond the visible ones. */
+  badge?: CSS2DObject
+  badgeCount: number
+  screens: Mesh[]
+  monitorOn: boolean
+  memory?: DeskMemory
+  /** Session key of the character sitting at the desk (its pose drives the monitor). */
+  mainId?: string
 }
 
 /**
  * The isometric office: room, desks with name plates, library, coffee corner and door (furniture
- * is built in furnishing.ts). Pan by dragging, zoom with
- * the wheel (both clamped), no rotation. Renders in a requestAnimationFrame loop paused while the
- * tab is hidden.
+ * is built in furnishing.ts), and the characters of everyone working (Character, planned per desk
+ * by planCharacters). Pan by dragging, zoom with the wheel (both clamped), no rotation.
+ * Renders on demand: every frame while someone walks, IDLE_FPS while characters only animate in
+ * place, not at all when nothing changes; paused while the tab is hidden.
  */
 export class OfficeScene {
   private readonly container: HTMLElement
@@ -63,6 +92,20 @@ export class OfficeScene {
   private viewSize = 20
   private frame = 0
   private disposed = false
+  private readonly charactersGroup = new Group()
+  private readonly characters = new Map<string, Character>()
+  /** Characters walking out through the door (no longer in the store). */
+  private readonly leaving = new Set<Character>()
+  private readonly tints = new ShirtTints()
+  private characterContext?: CharacterContext
+  private input: OfficeInput = { sessions: [], subagents: [] }
+  /** Characters present at the first sync after a (re)build appear in place; later ones come in through the door. */
+  private placed = false
+  private dirty = true
+  private lastFrame = 0
+  private lastRender = 0
+  private readonly screenOn = new MeshStandardMaterial({ color: '#d9efff', emissive: '#8fcfff', emissiveIntensity: 0.6, roughness: 0.4 })
+  private readonly screenOff = new MeshStandardMaterial({ color: '#3b4047', roughness: 0.6 })
   private drag?: { x: number; y: number }
 
   constructor(container: HTMLElement) {
@@ -85,7 +128,7 @@ export class OfficeScene {
     this.sun.shadow.mapSize.set(2048, 2048)
     this.sun.shadow.bias = -0.0005
     this.sun.shadow.normalBias = 0.02
-    this.scene.add(this.sun, this.sun.target, this.roomGroup)
+    this.scene.add(this.sun, this.sun.target, this.roomGroup, this.charactersGroup)
 
     const canvas = this.renderer.domElement
     canvas.style.display = 'block'
@@ -104,7 +147,7 @@ export class OfficeScene {
     this.resizeObserver = new ResizeObserver(() => this.resize())
     this.resizeObserver.observe(container)
     this.resize()
-    this.start()
+    this.invalidate()
   }
 
   /** Loads the 3D models and fills the room; rejects when they cannot be loaded (callers may retry). */
@@ -138,11 +181,19 @@ export class OfficeScene {
     else this.owners.delete(index)
     const desk = this.desks.get(index)
     if (desk) this.updatePlate(desk, user)
+    this.syncCharacters()
+  }
+
+  /** New live state: characters come in, change what they do, or leave through the door. */
+  setOffice(input: OfficeInput) {
+    this.input = input
+    this.syncCharacters()
   }
 
   dispose() {
     this.disposed = true
     cancelAnimationFrame(this.frame)
+    this.frame = 0
     this.resizeObserver.disconnect()
     document.removeEventListener('visibilitychange', this.onVisibilityChange)
     const canvas = this.renderer.domElement
@@ -153,6 +204,9 @@ export class OfficeScene {
     canvas.removeEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.removeEventListener('wheel', this.onWheel)
     this.clearRoom()
+    this.tints.dispose()
+    this.screenOn.dispose()
+    this.screenOff.dispose()
     this.sun.dispose()
     this.renderer.forceContextLoss()
     this.renderer.dispose()
@@ -170,21 +224,120 @@ export class OfficeScene {
     const assets = this.assets
     if (!assets) return
     for (const slot of layout.desks) {
-      const desk: DeskObjects = { group: buildDesk(assets, slot) }
+      const group = buildDesk(assets, slot)
+      const desk: DeskObjects = { group, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
+      for (const screen of desk.screens) screen.material = this.screenOff
       this.roomGroup.add(desk.group)
       this.desks.set(slot.index, desk)
       this.updatePlate(desk, this.owners.get(slot.index) ?? null)
     }
     this.roomGroup.add(buildLibrary(assets, layout), buildKitchen(assets, layout), buildDecor(assets, layout))
+    this.characterContext = {
+      assets,
+      layout,
+      shelves: new ShelfSpots(layout.shelves),
+      tints: this.tints,
+      invalidate: () => this.invalidate(),
+    }
+    this.syncCharacters()
   }
 
   private clearRoom() {
+    for (const character of [...this.characters.values(), ...this.leaving]) character.dispose()
+    this.characters.clear()
+    this.leaving.clear()
+    this.characterContext = undefined
+    this.placed = false
     for (const { plate } of this.desks.values()) plate?.removeFromParent()
     this.desks = new Map()
     // CSS2DObjects leave their element in the label layer when removed from the scene graph.
     this.labelRenderer.domElement.replaceChildren()
     this.roomGroup.clear()
     for (const o of this.owned.splice(0)) o.dispose()
+    this.invalidate()
+  }
+
+  // --- characters -----------------------------------------------------------------------------
+
+  private syncCharacters() {
+    const ctx = this.characterContext
+    const layout = this.layout
+    if (!ctx || !layout) return
+    const plans = new Map<string, CharacterPlan>()
+    for (const slot of layout.desks) {
+      const desk = this.desks.get(slot.index)
+      if (!desk) continue
+      const user = this.owners.get(slot.index)
+      const plan = user ? planCharacters(user, this.input.sessions, this.input.subagents, slot, desk.memory) : undefined
+      desk.memory = plan?.memory
+      desk.mainId = plan?.memory.main
+      for (const c of plan?.characters ?? []) plans.set(c.id, c)
+      this.updateTaskPlate(desk, plan?.task ?? null)
+      this.updateBadge(desk, slot.overflowBadgeSpot, plan?.overflow ?? 0)
+    }
+
+    for (const [id, character] of this.characters) {
+      if (plans.has(id)) continue
+      this.characters.delete(id)
+      this.leaving.add(character)
+      character.leave(() => {
+        this.leaving.delete(character)
+        character.dispose()
+      })
+    }
+    for (const [id, plan] of plans) {
+      const existing = this.characters.get(id)
+      if (existing) {
+        existing.update(plan)
+        continue
+      }
+      const character = new Character(ctx, plan)
+      this.characters.set(id, character)
+      this.charactersGroup.add(character.root)
+      if (this.placed) character.enter()
+      else character.placeAtHome()
+    }
+    this.placed = true
+    this.updateMonitors()
+    this.invalidate()
+  }
+
+  private updateTaskPlate(desk: DeskObjects, task: TaskPlate | null) {
+    const key = task ? JSON.stringify(task) : undefined
+    if (key === desk.taskKey) return
+    desk.taskKey = key
+    desk.task?.removeFromParent()
+    desk.task?.element.remove()
+    desk.task = undefined
+    if (!task || !this.assets) return
+    // Anchored where the name plate is and drawn just below it (CSS), clear of the people.
+    desk.task = createPlate(task.line1, task.line2, task.tooltip, 'task-plate', 'task-anchor')
+    desk.task.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
+    desk.group.add(desk.task)
+  }
+
+  private updateBadge(desk: DeskObjects, [x, z]: [number, number], count: number) {
+    if (count === desk.badgeCount) return
+    desk.badgeCount = count
+    desk.badge?.removeFromParent()
+    desk.badge?.element.remove()
+    desk.badge = undefined
+    if (count <= 0) return
+    desk.badge = createLabel(`+${count}`, 'overflow-badge')
+    desk.badge.position.set(x, 0.1, z)
+    this.roomGroup.add(desk.badge)
+  }
+
+  /** Monitors glow while the person at the desk works, and are dimmed when idle or nobody is there. */
+  private updateMonitors() {
+    for (const desk of this.desks.values()) {
+      const main = desk.mainId ? this.characters.get(desk.mainId) : undefined
+      const on = !!main && main.pose.monitorOn
+      if (on === desk.monitorOn) continue
+      desk.monitorOn = on
+      for (const screen of desk.screens) screen.material = on ? this.screenOn : this.screenOff
+      this.invalidate()
+    }
   }
 
   private updatePlate(desk: DeskObjects, user: UserView | null) {
@@ -201,6 +354,7 @@ export class OfficeScene {
     plate.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
     desk.group.add(plate)
     desk.plate = plate
+    this.invalidate()
   }
 
   // --- view -----------------------------------------------------------------------------------
@@ -219,6 +373,7 @@ export class OfficeScene {
     this.placeCamera()
     this.renderer.setSize(width, height)
     this.labelRenderer.setSize(width, height)
+    this.invalidate()
   }
 
   private placeCamera() {
@@ -229,20 +384,41 @@ export class OfficeScene {
     }
     this.camera.position.copy(this.target).addScaledVector(VIEW_DIRECTION, CAMERA_DISTANCE)
     this.camera.lookAt(this.target)
+    this.invalidate()
   }
 
-  private start() {
-    const loop = () => {
+  /** Asks for a frame (something changed); starts the loop if it is stopped. */
+  private invalidate() {
+    this.dirty = true
+    if (this.frame || this.disposed || document.hidden) return
+    this.lastFrame = performance.now()
+    this.frame = requestAnimationFrame(this.loop)
+  }
+
+  private readonly loop = (now: number) => {
+    this.frame = 0
+    const animating = this.characters.size + this.leaving.size > 0
+    let moving = false
+    for (const c of this.characters.values()) moving ||= c.moving
+    for (const c of this.leaving) moving ||= c.moving
+    if (this.dirty || moving || (animating && now - this.lastRender >= 1000 / IDLE_FPS)) {
+      const dt = Math.min(MAX_FRAME_SECONDS, (now - this.lastFrame) / 1000)
+      this.lastFrame = now
+      this.lastRender = now
+      this.dirty = false
+      for (const c of [...this.characters.values(), ...this.leaving]) c.tick(dt)
+      this.updateMonitors()
+      this.labelRenderer.domElement.classList.toggle('far', this.camera.zoom < FAR_ZOOM)
       this.renderer.render(this.scene, this.camera)
       this.labelRenderer.render(this.scene, this.camera)
-      this.frame = requestAnimationFrame(loop)
     }
-    this.frame = requestAnimationFrame(loop)
+    if (animating || this.dirty) this.frame = requestAnimationFrame(this.loop)
   }
 
   private readonly onVisibilityChange = () => {
     cancelAnimationFrame(this.frame)
-    if (!document.hidden && !this.disposed) this.start()
+    this.frame = 0
+    if (!document.hidden) this.invalidate()
   }
 
   private readonly onPointerDown = (e: PointerEvent) => {
@@ -278,5 +454,6 @@ export class OfficeScene {
     const zoom = this.camera.zoom * Math.exp(-e.deltaY * 0.001)
     this.camera.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
     this.camera.updateProjectionMatrix()
+    this.invalidate()
   }
 }

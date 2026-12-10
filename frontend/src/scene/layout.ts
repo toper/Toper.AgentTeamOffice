@@ -105,14 +105,14 @@ const BADGE_GAP = 0.45
  * Half-width of an island's occupied strip, from its centre line: half a desk, the seat, the arc
  * and the badge behind it, rounded up to 0.1 (3.9).
  */
-const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS + BADGE_GAP) * 10) / 10
+export const ISLAND_HALF = Math.ceil((DESK_DEPTH / 2 + SEAT_DISTANCE + ARC_RADIUS + BADGE_GAP) * 10) / 10
 /** Free aisle between the strips of neighbouring islands (walkable). */
 const WALKWAY = 1.6
 /** Wide enough for low bookcases under the windows plus a walkway in front of them. */
-const SIDE_MARGIN = 2
-const LIBRARY_DEPTH = 2.4
+export const SIDE_MARGIN = 2
+export const LIBRARY_DEPTH = 2.4
 /** Strip along the front edge: the way in from the door and the coffee corner. */
-const FRONT_DEPTH = 3
+export const FRONT_DEPTH = 3
 const BACK_SHELF_WIDTH = 4.4
 const SIDE_SHELF_WIDTH = 3.2
 /** Bookcase centre distance from the wall. */
