@@ -11,3 +11,4 @@ src/*/wwwroot/
 *.db-wal
 .vs/
 .idea/
+src/Toper.AgentTeamOffice.Web/wwwroot/

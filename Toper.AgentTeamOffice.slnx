@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Toper.AgentTeamOffice.Web/Toper.AgentTeamOffice.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Toper.AgentTeamOffice.Tests/Toper.AgentTeamOffice.Tests.csproj" />
+  </Folder>
+</Solution>
