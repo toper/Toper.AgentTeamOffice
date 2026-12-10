@@ -41,6 +41,7 @@ export function connectOffice(store: OfficeStore, onLost: () => Promise<void> | 
         if (!stopped) store.connection = 'online'
         return
       } catch {
+        if (stopped) return // stop() aborted this start: deliberate, not a lost connection.
         await lost()
       }
     }
