@@ -1,6 +1,8 @@
 import { HttpError } from './api/http'
 
 export const serverUnavailableMessage = 'Serwer niedostępny, spróbuj ponownie.'
+/** 429 from a login endpoint (password or link). */
+export const tooManyAttemptsMessage = 'Za dużo prób logowania. Spróbuj ponownie za chwilę.'
 
 /** HTTP status of a failed api() call; 0 when the server could not be reached (network error). */
 export function errorStatus(e: unknown): number {

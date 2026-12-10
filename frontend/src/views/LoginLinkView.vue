@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { errorStatus, serverUnavailableMessage } from '../errors'
-import { takeLinkToken } from '../loginLink'
+import { errorStatus } from '../errors'
+import { linkExpiredMessage, linkLoginErrorMessage, takeLinkToken } from '../loginLink'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -23,8 +23,9 @@ onMounted(async () => {
     await auth.loginWithLink(token)
     await router.replace('/')
   } catch (e) {
-    if (errorStatus(e) === 401) expired.value = true
-    else error.value = serverUnavailableMessage
+    const status = errorStatus(e)
+    if (status === 401) expired.value = true
+    else error.value = linkLoginErrorMessage(status)
   }
 })
 </script>
@@ -34,7 +35,7 @@ onMounted(async () => {
     <div class="card">
       <h1>Biuro agentów</h1>
       <template v-if="expired">
-        <p class="error" role="alert">Link wygasł, wygeneruj nowy w Claude Code</p>
+        <p class="error" role="alert">{{ linkExpiredMessage }}</p>
         <p><RouterLink to="/login">Zaloguj się hasłem</RouterLink></p>
       </template>
       <p v-else-if="error" class="error" role="alert">{{ error }}</p>
