@@ -10,7 +10,7 @@
 
 <br>
 
-![Status](https://img.shields.io/badge/status-w_budowie_(11%2F13)-f59e0b?style=flat-square)
+![Status](https://img.shields.io/badge/status-działa_(13%2F13)-22c55e?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?style=flat-square&logo=vuedotjs&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-izometria-000000?style=flat-square&logo=threedotjs&logoColor=white)
@@ -236,19 +236,21 @@ Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-prz
 
 ## 🔬 Zweryfikowane pola
 
-Zachowanie Claude Code, na którym opiera się hook, ma być potwierdzone na żywej instancji. **Stan: jeszcze niezweryfikowane na żywym Claude Code** (testy automatyczne używają zrzutów zdarzeń z dokumentacji). Do sprawdzenia i wpisania tutaj:
+Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej instancji za Nginx Proxy Managerem: osobny proces `claude -p` z konfiguracją z „Mój profil”, subagent Explore, odczyty, wyszukiwanie, edycja pliku i komenda w Bash.
 
 | Pytanie | Wynik |
 |---|---|
-| (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | do weryfikacji |
-| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł, nigdy fragment promptu) | do weryfikacji |
-| (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | do weryfikacji |
-| (d) Jakie wartości przyjmuje `notification_type` | do weryfikacji |
-| (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | do weryfikacji |
+| (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | Działa: komenda z konfiguracji uruchamia `ato-hook.ps1`, zdarzenia docierają do serwera. |
+| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł, nigdy fragment promptu) | W trybie `claude -p` nie przychodzi – tabliczka pokazuje tylko `folder · gałąź`, fragment promptu nigdy nie jest wysyłany. Sesja interaktywna: do potwierdzenia. |
+| (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | Tak: subagent pojawia się jako „Imię · Explore”, jego narzędzia zmieniają jego stan (Glob/Grep → biblioteka, Bash → komputer), `SubagentStop` go usuwa. |
+| (d) Jakie wartości przyjmuje `notification_type` | Nie wystąpiło w teście (`claude -p` nie pyta o zgodę); obsługiwane `permission_prompt` i `idle_prompt`. |
+| (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | Start skryptu ok. 0,3 s; delta na żywo ok. 1–2 s po zdarzeniu. Odczyty trwają ok. 0,1 s, dlatego frontend wygładza krótkie wizyty w bibliotece. |
+
+Uwaga: w trybie `claude -p` zdarzenie `Stop` nie zdążyło dotrzeć przed zakończeniem procesu (sesja znika po `SessionEnd`); w sesji interaktywnej `Stop` przychodzi po każdej turze.
 
 ## 🗺️ Plan prac
 
-Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo) oraz **scena 3D biura**. Następne: **postacie** i **wdrożenie**.
+Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo) oraz **scena 3D biura z postaciami na żywo** i **wdrożenie** (Docker + Portainer). Wszystkie zadania planu są zrobione.
 
 Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 
@@ -266,7 +268,7 @@ Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 | 9 | Frontend: szkielet Vue 3, logowanie, magazyn biura na żywo | ✅ | [#10](https://github.com/toper/Toper.AgentTeamOffice/pull/10) |
 | 10 | Widoki „Mój profil” i „Admin” | ✅ | [#11](https://github.com/toper/Toper.AgentTeamOffice/pull/11) |
 | 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ✅ | [#12](https://github.com/toper/Toper.AgentTeamOffice/pull/12) |
-| 12 | Postacie na żywo i animacje stanów | ⏳ następne | – |
+| 12 | Postacie na żywo i animacje stanów | ✅ | [#14](https://github.com/toper/Toper.AgentTeamOffice/pull/14) |
 | 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ✅ | [#13](https://github.com/toper/Toper.AgentTeamOffice/pull/13) |
 
 ## 📖 Dokumentacja
