@@ -18,4 +18,12 @@
     <InternalsVisibleTo Include="Toper.AgentTeamOffice.Tests" />
   </ItemGroup>
 
+  <!-- Hook scripts ship next to the app (not in wwwroot): served only to logged-in users by GET /hooks/{file}. -->
+  <ItemGroup>
+    <Content Include="..\..\hooks\ato-hook.ps1;..\..\hooks\ato-hook.sh"
+             Link="hooks\%(Filename)%(Extension)"
+             CopyToOutputDirectory="PreserveNewest"
+             CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

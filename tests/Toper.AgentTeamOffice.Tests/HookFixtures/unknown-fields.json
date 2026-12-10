@@ -1,0 +1,14 @@
+{
+  "session_id": "sess-unknown",
+  "transcript_path": "SECRET_TRANSCRIPT",
+  "cwd": "C:\\Projekty\\sklep\\api",
+  "permission_mode": "default",
+  "hook_event_name": "PostToolUse",
+  "tool_name": "Bash",
+  "tool_use_id": "toolu_03",
+  "prompt": "SECRET_PROMPT",
+  "tool_input": { "file_path": "C:\\SECRET_PATH\\x.cs", "command": "SECRET_CMD" },
+  "tool_response": "SECRET_RESPONSE",
+  "future_field": "SECRET_FUTURE",
+  "future_object": { "content": "SECRET_NESTED" }
+}

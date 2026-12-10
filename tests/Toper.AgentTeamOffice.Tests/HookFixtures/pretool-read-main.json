@@ -1,0 +1,11 @@
+{
+  "session_id": "sess-read",
+  "transcript_path": "SECRET_TRANSCRIPT",
+  "cwd": "C:\\Projekty\\sklep\\api",
+  "permission_mode": "default",
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Read",
+  "tool_use_id": "toolu_01",
+  "prompt": "SECRET_PROMPT",
+  "tool_input": { "file_path": "C:\\SECRET_PATH\\x.cs", "command": "SECRET_CMD" }
+}

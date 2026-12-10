@@ -1,0 +1,10 @@
+{
+  "session_id": "sess-title",
+  "transcript_path": "SECRET_TRANSCRIPT",
+  "cwd": "C:\\Projekty\\sklep\\api",
+  "permission_mode": "default",
+  "hook_event_name": "UserPromptSubmit",
+  "prompt": "SECRET_PROMPT",
+  "session_title": "Naprawa logowania",
+  "tool_input": { "file_path": "C:\\SECRET_PATH\\x.cs", "command": "SECRET_CMD" }
+}

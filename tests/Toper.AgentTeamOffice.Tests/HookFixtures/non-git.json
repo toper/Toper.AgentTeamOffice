@@ -1,0 +1,10 @@
+{
+  "session_id": "sess-nongit",
+  "transcript_path": "SECRET_TRANSCRIPT",
+  "cwd": "C:\\Projekty\\ato-not-a-repo",
+  "permission_mode": "default",
+  "hook_event_name": "SessionStart",
+  "source": "startup",
+  "prompt": "SECRET_PROMPT",
+  "tool_input": { "file_path": "C:\\SECRET_PATH\\x.cs", "command": "SECRET_CMD" }
+}
