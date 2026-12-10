@@ -16,6 +16,7 @@ public sealed class OfficeBroadcaster(
     public static readonly TimeSpan Window = TimeSpan.FromMilliseconds(100);
 
     private readonly object _gate = new();
+    private readonly SemaphoreSlim _sendLock = new(1, 1);
     private List<OfficeDelta> _buffer = [];
 
     public void Publish(IReadOnlyList<OfficeDelta> deltas)
@@ -74,7 +75,21 @@ public sealed class OfficeBroadcaster(
         catch (OperationCanceledException) { }
     }
 
-    public async Task FlushAsync(CancellationToken ct = default)
+    /// <summary>
+    /// Runs <paramref name="action"/> while no flush is in progress (and blocks flushes until it ends).
+    /// The hub builds and sends its snapshot inside it, so a client never gets a delta older than its
+    /// snapshot after it, nor a newer one before it.
+    /// </summary>
+    public async Task RunExclusiveAsync(Func<Task> action, CancellationToken ct = default)
+    {
+        await _sendLock.WaitAsync(ct);
+        try { await action(); }
+        finally { _sendLock.Release(); }
+    }
+
+    public Task FlushAsync(CancellationToken ct = default) => RunExclusiveAsync(() => SendBufferedAsync(ct), ct);
+
+    private async Task SendBufferedAsync(CancellationToken ct)
     {
         List<OfficeDelta> batch;
         lock (_gate)
@@ -84,10 +99,23 @@ public sealed class OfficeBroadcaster(
             _buffer = [];
         }
 
-        foreach (var delta in Coalesce(batch))
+        var pending = Coalesce(batch);
+        for (var i = 0; i < pending.Count; i++)
         {
+            var delta = pending[i];
             if (!IsVisible(delta)) continue;
-            await hub.Clients.All.SendAsync(delta.Kind, Payload(delta), ct);
+            try
+            {
+                await hub.Clients.All.SendAsync(delta.Kind, Payload(delta), ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Put the unsent deltas back in front of anything published meanwhile, so newer
+                // deltas still win when the next tick coalesces.
+                logger.LogError(ex, "Broadcasting office deltas failed; {Count} delta(s) re-queued", pending.Count - i);
+                lock (_gate) _buffer.InsertRange(0, pending.Skip(i));
+                return;
+            }
         }
     }
 
@@ -96,6 +124,7 @@ public sealed class OfficeBroadcaster(
     {
         SessionUpdated d => users.IsVisible(d.Session.UserId),
         SubagentUpdated d => users.IsVisible(d.Subagent.UserId),
+        UserUpdated d => users.IsVisible(d.User.Id),
         _ => true,
     };
 

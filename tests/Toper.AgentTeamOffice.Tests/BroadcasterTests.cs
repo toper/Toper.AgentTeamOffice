@@ -1,3 +1,6 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Toper.AgentTeamOffice.Web.Office;
 
 namespace Toper.AgentTeamOffice.Tests;
@@ -47,5 +50,89 @@ public class BroadcasterTests
         Assert.Equal(
             ["sessionUpdated", "subagentUpdated", "subagentRemoved", "sessionRemoved"],
             result.Select(d => d.Kind).ToArray());
+    }
+
+    private static OfficeBroadcaster Broadcaster(FakeHubContext hub) =>
+        new(hub, new UserDirectory(null!), new FakeTimeProvider(T), NullLogger<OfficeBroadcaster>.Instance);
+
+    [Fact]
+    public async Task UserUpdated_of_invisible_user_is_not_broadcast_but_removal_is()
+    {
+        var hub = new FakeHubContext();
+        var broadcaster = Broadcaster(hub); // empty directory: nobody is visible
+        broadcaster.Publish([new UserUpdated(new UserView(7, "Ala", "#ff0000", null)), new UserRemoved(8)]);
+
+        await broadcaster.FlushAsync();
+
+        Assert.Equal(["userRemoved"], hub.Sent.Select(s => s.Method).ToArray());
+    }
+
+    [Fact]
+    public async Task Failed_send_requeues_unsent_deltas_for_the_next_flush()
+    {
+        var hub = new FakeHubContext { FailuresLeft = 1 };
+        var broadcaster = Broadcaster(hub);
+        broadcaster.Publish([new SessionRemoved("1:a"), new SessionRemoved("1:b")]);
+
+        await broadcaster.FlushAsync(); // first send throws
+        Assert.Empty(hub.Sent);
+
+        await broadcaster.FlushAsync();
+        Assert.Equal(2, hub.Sent.Count);
+    }
+
+    [Fact]
+    public async Task Flush_waits_for_an_exclusive_section()
+    {
+        var hub = new FakeHubContext();
+        var broadcaster = Broadcaster(hub);
+        var release = new TaskCompletionSource();
+        var entered = new TaskCompletionSource();
+        var exclusive = broadcaster.RunExclusiveAsync(async () =>
+        {
+            entered.SetResult();
+            await release.Task;
+        });
+        await entered.Task;
+        broadcaster.Publish([new SessionRemoved("1:a")]);
+
+        var flush = broadcaster.FlushAsync();
+        await Task.Delay(50);
+        Assert.False(flush.IsCompleted);
+        Assert.Empty(hub.Sent);
+
+        release.SetResult();
+        await Task.WhenAll(exclusive, flush);
+        Assert.Single(hub.Sent);
+    }
+
+    private sealed class FakeHubContext : IHubContext<OfficeHub>, IHubClients, IClientProxy
+    {
+        public List<(string Method, object?[] Args)> Sent { get; } = [];
+        public int FailuresLeft { get; set; }
+
+        public IHubClients Clients => this;
+        public IGroupManager Groups => throw new NotSupportedException();
+        public IClientProxy All => this;
+
+        public Task SendCoreAsync(string method, object?[] args, CancellationToken cancellationToken = default)
+        {
+            if (FailuresLeft > 0)
+            {
+                FailuresLeft--;
+                throw new InvalidOperationException("send failed");
+            }
+            lock (Sent) Sent.Add((method, args));
+            return Task.CompletedTask;
+        }
+
+        public IClientProxy AllExcept(IReadOnlyList<string> excludedConnectionIds) => throw new NotSupportedException();
+        public IClientProxy Client(string connectionId) => throw new NotSupportedException();
+        IClientProxy IHubClients<IClientProxy>.Clients(IReadOnlyList<string> connectionIds) => throw new NotSupportedException();
+        public IClientProxy Group(string groupName) => throw new NotSupportedException();
+        IClientProxy IHubClients<IClientProxy>.Groups(IReadOnlyList<string> groupNames) => throw new NotSupportedException();
+        public IClientProxy GroupExcept(string groupName, IReadOnlyList<string> excludedConnectionIds) => throw new NotSupportedException();
+        public IClientProxy User(string userId) => throw new NotSupportedException();
+        public IClientProxy Users(IReadOnlyList<string> userIds) => throw new NotSupportedException();
     }
 }
