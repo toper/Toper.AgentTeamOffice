@@ -9,11 +9,14 @@ namespace Toper.AgentTeamOffice.Web.Plugin;
 
 public enum EnrollStatus { Created, KeyAdded, NameTaken, Blocked }
 
+public enum RenameStatus { Renamed, NotPluginAccount, NameTaken }
+
 public sealed record EnrollOutcome(EnrollStatus Status, string? Key = null, string? DisplayName = null, int? Desk = null);
 
 /// <summary>
-/// Plugin accounts: enrollment by display name. Singleton; a gate serializes the name lookup and the account
-/// creation, so two enrollments with the same name cannot create two accounts.
+/// Plugin accounts: enrollment by display name. Singleton; one gate serializes every name lookup with the write
+/// that follows it (enrollment, rename, and the admin's create/update through <see cref="RunExclusiveAsync"/>),
+/// so two writers can never both see a name as free and give one identity two owners.
 /// </summary>
 public sealed class PluginAccountService(
     IServiceScopeFactory scopes, ApiKeyService keys, UserDirectory directory, IOfficeSink sink, OfficeOptions options, TimeProvider time)
@@ -87,6 +90,39 @@ public sealed class PluginAccountService(
         {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Renames a plugin account in place (desk, keys and sessions stay); a name held by any other account → NameTaken.
+    /// </summary>
+    /// <param name="name">Normalized name (<see cref="PluginNames.TryNormalize"/>).</param>
+    /// <param name="key">Its identity key.</param>
+    public Task<RenameStatus> RenameAsync(int userId, string name, string key) => RunExclusiveAsync(async () =>
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Id == userId);
+        if (user is not { IsPluginAccount: true }) return RenameStatus.NotPluginAccount;
+        if (await PluginNames.CollidesAsync(db, key, forPluginAccount: true, exceptUserId: userId)) return RenameStatus.NameTaken;
+        if (user.DisplayName == name) return RenameStatus.Renamed;
+
+        user.DisplayName = name;
+        await db.SaveChangesAsync();
+        await directory.ReloadAsync();
+        if (directory.Find(userId) is { } view) sink.Publish([new UserUpdated(view)]);
+        return RenameStatus.Renamed;
+    });
+
+    /// <summary>
+    /// Runs <paramref name="work"/> under the name gate. Any other code that checks a display name for a collision
+    /// and then writes it (the admin's create/update) must do both inside this call.
+    /// </summary>
+    public async Task<T> RunExclusiveAsync<T>(Func<Task<T>> work)
+    {
+        await _gate.WaitAsync();
+        try { return await work(); }
+        finally { _gate.Release(); }
     }
 
     /// <summary>API key name from the machine label: control characters removed, trimmed, at most 40 characters; empty → "plugin".</summary>

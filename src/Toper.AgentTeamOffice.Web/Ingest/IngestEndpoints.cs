@@ -9,7 +9,6 @@ public static class IngestEndpoints
     private const int MaxBodyBytes = 64 * 1024;
     private const int MaxBatch = 50;
     private const int SupportedProtocol = 1;
-    private const string BearerScheme = "Bearer ";
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -36,7 +35,7 @@ public static class IngestEndpoints
         if (failedAuth.IsBlocked(ip?.ToString() ?? "unknown"))
             return Results.StatusCode(StatusCodes.Status429TooManyRequests);
 
-        var key = await AuthenticateAsync(ctx, keys);
+        var key = await BearerAuth.AuthenticateAsync(ctx, keys);
         if (key is null)
         {
             return failedAuth.TryConsumeFailedAuth(ip)
@@ -98,15 +97,6 @@ public static class IngestEndpoints
         if (element.ValueKind != JsonValueKind.Object) return null;
         try { return element.Deserialize<HookEventDto>(Json); }
         catch (JsonException) { return null; }
-    }
-
-    private static async Task<ResolvedKey?> AuthenticateAsync(HttpContext ctx, ApiKeyService keys)
-    {
-        var header = ctx.Request.Headers.Authorization.ToString();
-        if (!header.StartsWith(BearerScheme, StringComparison.OrdinalIgnoreCase)) return null;
-        var token = header[BearerScheme.Length..].Trim();
-        if (!ApiKeyFormat.TryGetPrefix(token, out _)) return null;
-        return await keys.ResolveAsync(token);
     }
 
     /// <summary>Reads at most <see cref="MaxBodyBytes"/>; returns null when the body is larger.</summary>

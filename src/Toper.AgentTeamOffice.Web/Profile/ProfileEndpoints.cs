@@ -18,6 +18,18 @@ public static class ProfileEndpoints
 
     private static int UserId(ClaimsPrincipal p) => int.Parse(p.FindFirstValue(ClaimTypes.NameIdentifier)!);
 
+    /// <summary>
+    /// Plugin accounts get their keys and hook configuration from the plugin and have no password: they may only
+    /// list and revoke their keys here.
+    /// </summary>
+    private static Task<bool> IsPluginAccountAsync(ClaimsPrincipal p, AppDbContext db)
+    {
+        var userId = UserId(p);
+        return db.Users.AnyAsync(u => u.Id == userId && u.IsPluginAccount);
+    }
+
+    private static IResult Forbidden() => Results.StatusCode(StatusCodes.Status403Forbidden);
+
     public static IEndpointRouteBuilder MapProfileEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/profile").RequireAuthorization();
@@ -33,8 +45,9 @@ public static class ProfileEndpoints
             return Results.Ok(keys);
         });
 
-        group.MapPost("/keys", async (CreateKeyRequest body, ClaimsPrincipal principal, ApiKeyService keys) =>
+        group.MapPost("/keys", async (CreateKeyRequest body, ClaimsPrincipal principal, AppDbContext db, ApiKeyService keys) =>
         {
+            if (await IsPluginAccountAsync(principal, db)) return Forbidden();
             var name = body.Name?.Trim();
             if (string.IsNullOrEmpty(name) || name.Length > 100) return Results.BadRequest();
 
@@ -54,6 +67,7 @@ public static class ProfileEndpoints
         group.MapPost("/password", async (ChangePasswordRequest body, ClaimsPrincipal principal, AppDbContext db,
             IPasswordHasher<User> hasher, HttpContext http) =>
         {
+            if (await IsPluginAccountAsync(principal, db)) return Forbidden();
             if (string.IsNullOrEmpty(body.Current) || body.New is null
                 || body.New.Length < MinPasswordLength || body.New.Length > Admin.AdminEndpoints.MaxPasswordLength)
                 return Results.BadRequest();
@@ -73,6 +87,7 @@ public static class ProfileEndpoints
         group.MapPost("/hook-config", async (HookConfigRequest body, ClaimsPrincipal principal, HttpRequest request,
             AppDbContext db, OfficeOptions options) =>
         {
+            if (await IsPluginAccountAsync(principal, db)) return Forbidden();
             if (!HookConfigBuilder.IsSupportedOs(body.Os) || !ApiKeyFormat.TryGetPrefix(body.Key, out var prefix))
                 return Results.BadRequest();
 

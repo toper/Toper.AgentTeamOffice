@@ -439,6 +439,56 @@ public class AdminTests
     }
 
     [Fact]
+    public async Task Admin_create_or_rename_password_account_to_plugin_account_name_returns_409()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        await TestUsers.AddPluginUserAsync(app, "anna");
+        var ala = await TestUsers.AddUserAsync(app, "ala", Pass);
+
+        var create = await admin.PostAsJsonAsync("/api/admin/users",
+            new { login = "anna2", displayName = " ANNA ", password = Pass, color = "#112233", desk = (int?)null, isAdmin = false });
+        Assert.Equal(HttpStatusCode.Conflict, create.StatusCode);
+        Assert.Equal("name_taken", (await create.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+
+        var rename = await admin.PutAsJsonAsync($"/api/admin/users/{ala}", Rename("Anna"));
+        Assert.Equal(HttpStatusCode.Conflict, rename.StatusCode);
+        Assert.Equal("name_taken", (await rename.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("error").GetString());
+        Assert.Equal("ala", DisplayNameOf(app, ala));
+
+        // Password accounts may still share a name with each other.
+        await CreateAsync(admin, new { login = "ala2", displayName = "Ala", password = Pass, color = "#112233", desk = (int?)null, isAdmin = false });
+    }
+
+    [Fact]
+    public async Task Admin_name_writes_wait_for_the_plugin_account_gate()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        var ala = await TestUsers.AddUserAsync(app, "ala", Pass);
+        var accounts = app.Services.GetRequiredService<Toper.AgentTeamOffice.Web.Plugin.PluginAccountService>();
+        Task<HttpResponseMessage> create = null!, rename = null!;
+
+        // While the gate is held (as by an enrollment that has just found the names free), the admin's writes must
+        // wait; once the enrollment's account exists they see it and refuse the name.
+        await accounts.RunExclusiveAsync(async () =>
+        {
+            create = admin.PostAsJsonAsync("/api/admin/users", NewUser("ewa"));
+            rename = admin.PutAsJsonAsync($"/api/admin/users/{ala}", Rename("Zofia"));
+            await Task.Delay(TimeSpan.FromMilliseconds(500));
+            Assert.False(create.IsCompleted);
+            Assert.False(rename.IsCompleted);
+            await TestUsers.AddPluginUserAsync(app, "Ewa");
+            await TestUsers.AddPluginUserAsync(app, "zofia");
+            return 0;
+        });
+
+        Assert.Equal(HttpStatusCode.Conflict, (await create).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await rename).StatusCode);
+        Assert.Equal("ala", DisplayNameOf(app, ala));
+    }
+
+    [Fact]
     public async Task Admin_lists_isPluginAccount_on_users_and_keys()
     {
         var (app, admin) = await SetupAsync();

@@ -111,4 +111,36 @@ public class ProfileTests
 
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
     }
+
+    [Fact]
+    public async Task Plugin_account_can_list_and_revoke_own_keys()
+    {
+        using var app = TestUsers.NewApp();
+        var id = await TestUsers.AddPluginUserAsync(app, "anna");
+        var client = await TestUsers.LoggedInPluginClientAsync(app, id);
+
+        var list = await client.GetAsync("/api/profile/keys");
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+        var item = Assert.Single((await list.Content.ReadFromJsonAsync<JsonElement>()).EnumerateArray());
+
+        var revoke = await client.DeleteAsync($"/api/profile/keys/{item.GetProperty("id").GetInt32()}");
+        Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+    }
+
+    [Fact]
+    public async Task Plugin_account_cannot_create_keys_change_password_or_get_hook_config()
+    {
+        using var app = TestUsers.NewApp();
+        var id = await TestUsers.AddPluginUserAsync(app, "anna");
+        var (_, key) = await TestUsers.AddKeyAsync(app, id);
+        var client = await TestUsers.LoggedInPluginClientAsync(app, id);
+
+        var create = await client.PostAsJsonAsync("/api/profile/keys", new { name = "laptop" });
+        var password = await client.PostAsJsonAsync("/api/profile/password", new { current = "cokolwiek", @new = "NoweHaslo123!" });
+        var hookConfig = await client.PostAsJsonAsync("/api/profile/hook-config", new { os = "windows", key });
+
+        Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, password.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, hookConfig.StatusCode);
+    }
 }

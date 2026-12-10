@@ -1,6 +1,9 @@
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
 using Toper.AgentTeamOffice.Web.Office;
 
@@ -46,6 +49,41 @@ internal static class TestUsers
         db.Users.Add(user);
         await db.SaveChangesAsync();
         return user.Id;
+    }
+
+    /// <summary>Creates an API key for <paramref name="userId"/>; returns its id and plaintext.</summary>
+    public static async Task<(int Id, string Key)> AddKeyAsync(TestApp app, int userId, string name = "laptop")
+    {
+        var (entity, plaintext) = await app.Services.GetRequiredService<ApiKeyService>().CreateAsync(userId, name);
+        return (entity.Id, plaintext);
+    }
+
+    /// <summary>Client sending <paramref name="key"/> as the bearer token.</summary>
+    public static HttpClient BearerClient(TestApp app, string key)
+    {
+        var client = app.CreateHttpsClient();
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        return client;
+    }
+
+    /// <summary>Token of a fresh one-time login link issued for the owner of <paramref name="key"/>.</summary>
+    public static async Task<string> LoginLinkTokenAsync(TestApp app, string key)
+    {
+        var response = await BearerClient(app, key).PostAsync("/api/v1/login-link", null);
+        response.EnsureSuccessStatusCode();
+        var url = (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("url").GetString()!;
+        return url[(url.IndexOf('#') + 1)..];
+    }
+
+    /// <summary>Cookie client of a plugin account, signed in through a one-time login link.</summary>
+    public static async Task<HttpClient> LoggedInPluginClientAsync(TestApp app, int userId)
+    {
+        var (_, key) = await AddKeyAsync(app, userId);
+        var token = await LoginLinkTokenAsync(app, key);
+        var client = app.CreateHttpsClient();
+        var response = await client.PostAsJsonAsync("/api/auth/login-link", new { token });
+        response.EnsureSuccessStatusCode();
+        return client;
     }
 
     public static async Task AssignDeskAsync(TestApp app, int userId, int desk)
