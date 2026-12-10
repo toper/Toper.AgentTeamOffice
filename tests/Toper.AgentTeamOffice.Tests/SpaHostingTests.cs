@@ -48,14 +48,26 @@ public sealed class SpaHostingTests : IDisposable
     [InlineData("/api/nope")]
     [InlineData("/api")]
     [InlineData("/hubs/nope")]
-    [InlineData("/hooks/nope")]
     [InlineData("/assets/missing.js")]
-    public async Task Api_hub_hook_and_file_paths_do_not_fall_back_to_index(string path)
+    public async Task Api_hub_and_file_paths_do_not_fall_back_to_index(string path)
     {
         using var app = AppWithIndex();
         var response = await app.CreateHttpsClient().GetAsync(path);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.NotEqual("text/html", response.Content.Headers.ContentType?.MediaType);
+    }
+
+    // /hooks/{file} needs login: anonymous requests get 401 (like /api), never a redirect to the SPA.
+    [Theory]
+    [InlineData("/hooks/nope")]
+    [InlineData("/hooks/ato-hook.ps1")]
+    public async Task Anonymous_hook_paths_get_401_not_index(string path)
+    {
+        using var app = AppWithIndex();
+        var response = await app.CreateHttpsClient().GetAsync(path);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         Assert.NotEqual("text/html", response.Content.Headers.ContentType?.MediaType);
     }
 
