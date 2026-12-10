@@ -112,10 +112,13 @@ public static class ProfileEndpoints
         + "Ustaw ATO_PUBLIC_URL na adres https biura (http jest akceptowalne tylko dla localhost).";
 
     // Cleartext is fine only for loopback (local dev); any other non-https host would expose the Bearer key.
+    /// <summary>Hosts the hook scripts accept over plain http (same list as in ato-hook.ps1 / ato-hook.sh).</summary>
+    private static readonly string[] PlainHttpHosts = ["localhost", "127.0.0.1", "[::1]"];
+
     private static bool IsInsecureRemote(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var uri)
         && uri.Scheme != Uri.UriSchemeHttps
-        && !uri.IsLoopback;
+        && !PlainHttpHosts.Contains(uri.Host, StringComparer.OrdinalIgnoreCase);
 
     private static string[] Instructions(string os, string scriptUrl, bool publicUrlConfigured, bool insecure)
     {

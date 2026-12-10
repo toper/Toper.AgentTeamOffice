@@ -27,7 +27,16 @@ export function applyTheme(next: Theme, root: Element, storage: Pick<Storage, 's
   }
 }
 
-const browserStorage = typeof localStorage === 'undefined' ? undefined : localStorage
+/** Even reading `localStorage` can throw when storage is blocked, so it is resolved defensively. */
+function resolveStorage(): Storage | undefined {
+  try {
+    return typeof localStorage === 'undefined' ? undefined : localStorage
+  } catch {
+    return undefined
+  }
+}
+
+const browserStorage = resolveStorage()
 
 /** The current theme for components (the top bar toggle, the 3D scene's background). */
 export const theme = ref<Theme>(storedTheme(browserStorage))

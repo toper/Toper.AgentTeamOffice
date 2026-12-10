@@ -120,6 +120,7 @@ public class HookConfigTests
     [InlineData("http://localhost:5000", false)]
     [InlineData("http://127.0.0.1:5000", false)]
     [InlineData("http://[::1]:5000", false)]
+    [InlineData("http://127.0.0.2:5000", true)]
     public async Task Endpoint_warns_when_configured_public_url_would_send_key_unencrypted(string publicUrl, bool warns)
     {
         using var app = new TestApp(new Dictionary<string, string?>
