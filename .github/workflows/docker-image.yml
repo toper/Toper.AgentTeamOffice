@@ -1,0 +1,51 @@
+# Buduje obraz deploy/Dockerfile i wypycha go do rejestru Dockera ustawionego w zmiennych repozytorium.
+# Adres rejestru i nazwa obrazu są w zmiennych (Settings → Secrets and variables → Actions → Variables),
+# dane logowania w sekretach – nic z tego nie trafia do kodu:
+#   vars.REGISTRY          np. rejestr.example.com
+#   vars.IMAGE_NAME        np. agent-team-office (domyślnie)
+#   secrets.REGISTRY_USERNAME / secrets.REGISTRY_PASSWORD
+# Tagi: `latest` (śledzony przez watchtower na serwerze) i wersja RRRR.MM.DD-HHMM (czas Warszawy).
+name: Obraz Dockera
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: docker-image
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    if: vars.REGISTRY != ''
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Wersja builda
+        id: version
+        run: echo "value=$(TZ=Europe/Warsaw date +%Y.%m.%d-%H%M)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ${{ vars.REGISTRY }}
+          username: ${{ secrets.REGISTRY_USERNAME }}
+          password: ${{ secrets.REGISTRY_PASSWORD }}
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          push: true
+          build-args: BUILD_VERSION=${{ steps.version.outputs.value }}
+          tags: |
+            ${{ vars.REGISTRY }}/${{ vars.IMAGE_NAME || 'agent-team-office' }}:latest
+            ${{ vars.REGISTRY }}/${{ vars.IMAGE_NAME || 'agent-team-office' }}:${{ steps.version.outputs.value }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
