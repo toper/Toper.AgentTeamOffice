@@ -14,6 +14,7 @@ public static class ViewerAccount
 {
     public const string Role = "viewer";
     public const string DisplayName = "Podgląd";
+    public const string Color = "#8A8F98";
 
     /// <summary>Security stamp derived from the configuration: changing the login or password ends viewer sessions.</summary>
     public static string Stamp(OfficeOptions o) =>

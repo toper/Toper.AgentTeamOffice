@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { api, HttpError } from '../api/http'
 import type { Me } from '../api/types'
+import { useChatStore } from './chat'
 import { useOfficeStore } from './office'
 
 export const useAuthStore = defineStore('auth', () => {
@@ -59,6 +60,7 @@ export const useAuthStore = defineStore('auth', () => {
     } finally {
       me.value = null
       useOfficeStore().reset()
+      useChatStore().reset()
     }
   }
 

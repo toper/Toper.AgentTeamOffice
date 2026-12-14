@@ -31,6 +31,16 @@ export interface UserView {
   desk: number | null
 }
 
+/** One chat message (Office/ChatLog.cs). `guest`: written from the shared view-only account. */
+export interface ChatMessage {
+  id: number
+  author: string
+  color: string
+  guest: boolean
+  text: string
+  at: string
+}
+
 export interface OfficeSnapshot {
   deskCount: number
   users: UserView[]

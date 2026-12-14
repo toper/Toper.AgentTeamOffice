@@ -36,7 +36,8 @@ Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów
 - 🧑‍💻 **Postać w koszulce w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów, myśli, czeka na zgodę albo odpoczywa odchylony z rękami za głową.
 - 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** („Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
 - 🏷️ **Nad biurkiem widać, nad czym pracuje dana osoba:** `katalog · gałąź` i tytuł sesji.
-- 🌗 **Jasny i ciemny motyw** (domyślnie jasny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
+- 💬 **Czat dla oglądających** po prawej stronie biura: każdy zalogowany (także wspólne konto podglądu – z własnym podpisem, oznaczony jako „gość”) może coś napisać, inni widzą to na żywo; serwer trzyma w pamięci ostatnie 100 wiadomości (znikają po restarcie), limit 500 znaków i 1 wiadomość na sekundę na osobę, panel można zwinąć.
+- 🌗 **Ciemny i jasny motyw** (domyślnie ciemny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
 - 🔖 **Wersja builda w stopce** (np. „wersja 2026.12.10-1432”: data i godzina budowania).
 - 🔒 **Promptów nie widać.** Nigdy nie opuszczają komputera członka zespołu.
 

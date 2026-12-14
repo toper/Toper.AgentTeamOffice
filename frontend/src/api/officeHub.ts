@@ -1,14 +1,18 @@
 import { HubConnectionBuilder } from '@microsoft/signalr'
+import type { useChatStore } from '../stores/chat'
 import type { useOfficeStore } from '../stores/office'
-import { officeDeltaKinds, type OfficeSnapshot } from './types'
+import { officeDeltaKinds, type ChatMessage, type OfficeSnapshot } from './types'
 
 type OfficeStore = ReturnType<typeof useOfficeStore>
+type ChatStore = ReturnType<typeof useChatStore>
 
 /** Delay before each (re)start attempt; the last value repeats. */
 export const retryDelaysMs = [0, 2000, 5000, 10000, 30000]
 
 export interface OfficeConnection {
   stop(): Promise<void>
+  /** Posts a chat message; rejects with the server's reason (empty text, writing too fast, offline). */
+  sendChat(text: string, nick: string | null): Promise<void>
 }
 
 /**
@@ -16,8 +20,13 @@ export interface OfficeConnection {
  * then deltas. A failed start is retried with backoff until it succeeds or stop() is called;
  * after the built-in automatic reconnect gives up the whole cycle starts over.
  * `onLost` runs whenever the connection fails or closes (e.g. to check the session is still valid).
+ * With `chat` the office chat (history on every (re)connect, then new messages) goes to that store.
  */
-export function connectOffice(store: OfficeStore, onLost: () => Promise<void> | void = () => {}): OfficeConnection {
+export function connectOffice(
+  store: OfficeStore,
+  onLost: () => Promise<void> | void = () => {},
+  chat?: ChatStore,
+): OfficeConnection {
   const connection = new HubConnectionBuilder().withUrl('/hubs/office').withAutomaticReconnect().build()
   let stopped = false
 
@@ -36,6 +45,7 @@ export function connectOffice(store: OfficeStore, onLost: () => Promise<void> | 
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
       if (stopped) return
       store.connection = 'connecting'
+      chat?.beginSync()
       try {
         await connection.start()
         if (!stopped) store.connection = 'online'
@@ -51,7 +61,14 @@ export function connectOffice(store: OfficeStore, onLost: () => Promise<void> | 
   for (const kind of officeDeltaKinds) {
     connection.on(kind, (payload: unknown) => store.applyDelta(kind, payload))
   }
-  connection.onreconnecting(() => (store.connection = 'connecting'))
+  if (chat) {
+    connection.on('chatHistory', (messages: ChatMessage[]) => chat.applyHistory(messages))
+    connection.on('chatMessage', (message: ChatMessage) => chat.add(message))
+  }
+  connection.onreconnecting(() => {
+    store.connection = 'connecting'
+    chat?.beginSync() // An automatic reconnect is a new server connection: it gets a fresh history.
+  })
   connection.onreconnected(() => (store.connection = 'online'))
   connection.onclose(async () => {
     if (stopped) return // Deliberate stop (view left, logout): not a lost connection.
@@ -64,6 +81,9 @@ export function connectOffice(store: OfficeStore, onLost: () => Promise<void> | 
     stop() {
       stopped = true
       return connection.stop()
+    },
+    sendChat(text, nick) {
+      return connection.invoke('SendChat', text, nick)
     },
   }
 }

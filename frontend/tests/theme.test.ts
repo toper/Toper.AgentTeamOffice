@@ -19,19 +19,19 @@ function fakeRoot() {
 }
 
 describe('storedTheme', () => {
-  it('defaults_to_light', () => {
-    expect(storedTheme(memoryStorage())).toBe('light')
-    expect(storedTheme(undefined)).toBe('light')
-    expect(storedTheme(memoryStorage({ [THEME_KEY]: 'blue' }))).toBe('light')
+  it('defaults_to_dark', () => {
+    expect(storedTheme(memoryStorage())).toBe('dark')
+    expect(storedTheme(undefined)).toBe('dark')
+    expect(storedTheme(memoryStorage({ [THEME_KEY]: 'blue' }))).toBe('dark')
   })
 
-  it('returns_dark_only_when_stored', () => {
-    expect(storedTheme(memoryStorage({ [THEME_KEY]: 'dark' }))).toBe('dark')
+  it('returns_light_only_when_stored', () => {
+    expect(storedTheme(memoryStorage({ [THEME_KEY]: 'light' }))).toBe('light')
   })
 
-  it('falls_back_to_light_when_storage_throws', () => {
+  it('falls_back_to_dark_when_storage_throws', () => {
     const blocked = { getItem: () => { throw new Error('SecurityError') } }
-    expect(storedTheme(blocked)).toBe('light')
+    expect(storedTheme(blocked)).toBe('dark')
   })
 })
 
