@@ -6,7 +6,9 @@ import {
   MeshStandardMaterial,
   OrthographicCamera,
   PCFShadowMap,
+  Raycaster,
   Scene,
+  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -17,7 +19,7 @@ import { loadAssets, type OfficeAssets } from './assets'
 import { Character, type CharacterContext } from './Character'
 import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
 import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildLogo, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
-import { createLabel, createPlate } from './labels'
+import { createLabel, createTag } from './labels'
 import type { OfficeLayout } from './layout'
 import { ShelfSpots } from './paths'
 
@@ -53,11 +55,11 @@ export interface OfficeInput {
 interface DeskObjects {
   group: Group
   plate?: CSS2DObject
-  /** Name + colour the plate shows, to skip no-op updates. */
+  /** Name, colour and details the plate shows, to skip no-op updates. */
   plateKey?: string
-  /** Task plate of the main session above the desk. */
-  task?: CSS2DObject
-  taskKey?: string
+  /** Who owns the desk, and what their main session works on (the plate's hover details). */
+  owner: UserView | null
+  task: TaskPlate | null
   /** "+N" for subagents beyond the visible ones. */
   badge?: CSS2DObject
   badgeCount: number
@@ -115,6 +117,10 @@ export class OfficeScene {
   private readonly screenOn = new MeshStandardMaterial({ color: '#d9efff', emissive: '#8fcfff', emissiveIntensity: 0.6, roughness: 0.4 })
   private readonly screenOff = new MeshStandardMaterial({ color: '#3b4047', roughness: 0.6 })
   private drag?: { x: number; y: number }
+  /** Character under the pointer (its details are shown) and the ray used to find it. */
+  private hovered?: Character
+  private readonly raycaster = new Raycaster()
+  private readonly pointer = new Vector2()
 
   constructor(container: HTMLElement) {
     this.container = container
@@ -150,6 +156,7 @@ export class OfficeScene {
     canvas.addEventListener('pointercancel', this.onPointerUp)
     canvas.addEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
+    canvas.addEventListener('pointerleave', this.onPointerLeave)
     document.addEventListener('visibilitychange', this.onVisibilityChange)
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
@@ -194,7 +201,7 @@ export class OfficeScene {
   setDeskOwners(owners: ReadonlyMap<number, UserView>) {
     this.owners.clear()
     for (const [index, user] of owners) this.owners.set(index, user)
-    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null)
+    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null, desk.task)
     this.syncCharacters()
   }
 
@@ -218,6 +225,7 @@ export class OfficeScene {
     canvas.removeEventListener('pointercancel', this.onPointerUp)
     canvas.removeEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.removeEventListener('wheel', this.onWheel)
+    canvas.removeEventListener('pointerleave', this.onPointerLeave)
     this.clearRoom()
     this.screenOn.dispose()
     this.screenOff.dispose()
@@ -239,11 +247,11 @@ export class OfficeScene {
     if (!assets) return
     for (const slot of layout.desks) {
       const group = buildDesk(assets, slot)
-      const desk: DeskObjects = { group, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
+      const desk: DeskObjects = { group, owner: null, task: null, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
       for (const screen of desk.screens) screen.material = this.screenOff
       this.roomGroup.add(desk.group)
       this.desks.set(slot.index, desk)
-      this.updatePlate(desk, this.owners.get(slot.index) ?? null)
+      this.updatePlate(desk, this.owners.get(slot.index) ?? null, null)
     }
     this.roomGroup.add(
       buildLibrary(assets, layout),
@@ -261,6 +269,7 @@ export class OfficeScene {
   }
 
   private clearRoom() {
+    this.hovered = undefined
     for (const character of [...this.characters.values(), ...this.leaving]) character.dispose()
     this.characters.clear()
     this.leaving.clear()
@@ -291,12 +300,13 @@ export class OfficeScene {
       desk.memory = plan?.memory
       desk.mainId = plan?.memory.main
       for (const c of plan?.characters ?? []) plans.set(c.id, c)
-      this.updateTaskPlate(desk, plan?.task ?? null)
+      this.updatePlate(desk, desk.owner, plan?.task ?? null)
       this.updateBadge(desk, slot.overflowBadgeSpot, plan?.overflow ?? 0)
     }
 
     for (const [id, character] of this.characters) {
       if (plans.has(id)) continue
+      if (character === this.hovered) this.setHovered(undefined)
       this.characters.delete(id)
       this.leaving.add(character)
       character.leave(() => {
@@ -315,6 +325,7 @@ export class OfficeScene {
       this.characters.set(id, character)
       this.charactersGroup.add(character.root)
       if (existing) {
+        if (existing === this.hovered) this.setHovered(undefined)
         character.takePlaceOf(existing)
         existing.dispose()
       } else if (arrivals.mode === 'enter') character.enter()
@@ -323,20 +334,6 @@ export class OfficeScene {
     this.placed = arrivals.placed
     this.updateMonitors()
     this.invalidate()
-  }
-
-  private updateTaskPlate(desk: DeskObjects, task: TaskPlate | null) {
-    const key = task ? JSON.stringify(task) : undefined
-    if (key === desk.taskKey) return
-    desk.taskKey = key
-    desk.task?.removeFromParent()
-    desk.task?.element.remove()
-    desk.task = undefined
-    if (!task || !this.assets) return
-    // Anchored where the name plate is and drawn just below it (CSS), clear of the people.
-    desk.task = createPlate(task.line1, task.line2, task.tooltip, 'task-plate', 'task-anchor')
-    desk.task.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
-    desk.group.add(desk.task)
   }
 
   private updateBadge(desk: DeskObjects, [x, z]: [number, number], count: number) {
@@ -363,20 +360,25 @@ export class OfficeScene {
     }
   }
 
-  private updatePlate(desk: DeskObjects, user: UserView | null) {
-    const key = user ? `${user.displayName}\u0000${user.color}` : undefined
+  /** Name plate on the desk; what the main session works on shows only while the pointer is over it. */
+  private updatePlate(desk: DeskObjects, user: UserView | null, task: TaskPlate | null) {
+    desk.owner = user
+    desk.task = task
+    const details = task ? task.tooltip.split('\n') : []
+    const key = user ? JSON.stringify([user.displayName, user.color, details]) : undefined
     if (key === desk.plateKey) return
     desk.plate?.removeFromParent()
     desk.plate?.element.remove()
     desk.plate = undefined
     desk.plateKey = key
     if (!user || !this.assets) return
-    const plate = createLabel(user.displayName, 'desk-plate')
-    plate.element.style.backgroundColor = user.color
+    const plate = createTag(user.displayName, details, 'desk-plate')
+    plate.element.querySelector<HTMLElement>('.tag-name')!.style.backgroundColor = user.color
     // On the front edge of the desk, on the seated person's side.
     plate.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
     desk.group.add(plate)
     desk.plate = plate
+    if (this.hovered?.kind === 'main' && this.hovered.id === desk.mainId) plate.element.classList.add('hovered')
     this.invalidate()
   }
 
@@ -457,7 +459,8 @@ export class OfficeScene {
   }
 
   private readonly onPointerMove = (e: PointerEvent) => {
-    if (!this.drag || !e.isPrimary) return
+    if (!e.isPrimary) return
+    if (!this.drag) return this.hoverAt(e.clientX, e.clientY)
     const worldPerPixel = this.viewSize / this.camera.zoom / Math.max(1, this.container.clientHeight)
     const dx = (e.clientX - this.drag.x) * worldPerPixel
     const dy = (e.clientY - this.drag.y) * worldPerPixel
@@ -465,6 +468,34 @@ export class OfficeScene {
     // Dragging moves the floor with the pointer, so the view target moves the other way.
     this.target.addScaledVector(SCREEN_RIGHT, -dx).addScaledVector(SCREEN_UP_ON_GROUND, dy)
     this.placeCamera()
+  }
+
+  private readonly onPointerLeave = () => this.setHovered(undefined)
+
+  /** Shows the details of the character under the pointer (the nearest one when several overlap). */
+  private hoverAt(clientX: number, clientY: number) {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
+    this.raycaster.setFromCamera(this.pointer, this.camera)
+    const areas = [...this.characters.values()].filter(c => !c.isLeaving).map(c => c.hitArea)
+    const [hit] = this.raycaster.intersectObjects(areas, false)
+    this.setHovered(hit?.object.userData.character as Character | undefined)
+  }
+
+  private setHovered(character: Character | undefined) {
+    if (character === this.hovered) return
+    for (const [c, on] of [
+      [this.hovered, false],
+      [character, true],
+    ] as const) {
+      if (!c) continue
+      c.setHovered(on)
+      // A seated person's details are on the desk plate (their own tag is hidden then).
+      if (c.kind !== 'main') continue
+      for (const desk of this.desks.values())
+        if (desk.mainId === c.id) desk.plate?.element.classList.toggle('hovered', on)
+    }
+    this.hovered = character
   }
 
   private readonly onLostPointerCapture = () => {

@@ -32,10 +32,10 @@
 
 Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
 
-- 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma.
+- 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma. Nad postaciami widać tylko imiona (u subagentów: typ agenta); folder, gałąź i tytuł sesji pokazują się po najechaniu myszką na wizytówkę albo na samą postać.
 - 🧑‍💻 **Realistyczna postać na krążku w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów i czyta, myśli, czeka na zgodę z podniesioną ręką albo odpoczywa rozsiadła na krześle.
 - 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 30 (15 kobiet, 15 mężczyzn, stroje biurowe i codzienne); admin może ją zmienić w panelu. Zmianę od razu widać u wszystkich. Kto nie wybrał, ma postać domyślną (mężczyzna w białej koszuli).
-- 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** („Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
+- 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** (nad głową typ, np. „Explore”, a po najechaniu „Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
 - 🏷️ **Nad biurkiem widać, nad czym pracuje dana osoba:** `katalog · gałąź` i tytuł sesji.
 - 💬 **Czat dla oglądających** po prawej stronie biura: każdy zalogowany (także wspólne konto podglądu – z własnym podpisem, oznaczony jako „gość”) może coś napisać, inni widzą to na żywo; serwer trzyma w pamięci ostatnie 100 wiadomości (znikają po restarcie), limit 500 znaków i 1 wiadomość na sekundę na osobę, panel można zwinąć.
 - 🌗 **Ciemny i jasny motyw** (domyślnie ciemny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
@@ -275,7 +275,7 @@ Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej 
 | Pytanie | Wynik |
 |---|---|
 | (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | Działa: komenda z konfiguracji uruchamia `ato-hook.ps1`, zdarzenia docierają do serwera. |
-| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł) | W trybie `claude -p` nie przychodzi – tabliczka pokazuje tylko `folder · gałąź`. Sesja interaktywna: do potwierdzenia. Tytuł nadaje Claude Code i może on streszczać pierwszy prompt (sam prompt nie jest wysyłany); `ATO_SEND_TITLE=0` wyłącza wysyłanie tytułu. |
+| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł) | W trybie `claude -p` nie przychodzi – opis po najechaniu na wizytówkę pokazuje wtedy tylko `folder · gałąź`. Sesja interaktywna: do potwierdzenia. Tytuł nadaje Claude Code i może on streszczać pierwszy prompt (sam prompt nie jest wysyłany); `ATO_SEND_TITLE=0` wyłącza wysyłanie tytułu. |
 | (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | Tak: subagent pojawia się jako „Imię · Explore”, jego narzędzia zmieniają jego stan (Glob/Grep → biblioteka, Bash → komputer), `SubagentStop` go usuwa. |
 | (d) Jakie wartości przyjmuje `notification_type` | Nie wystąpiło w teście (`claude -p` nie pyta o zgodę); obsługiwane `permission_prompt` i `idle_prompt`. |
 | (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | Start skryptu ok. 0,3 s; delta na żywo ok. 1–2 s po zdarzeniu. Odczyty trwają ok. 0,1 s, dlatego frontend wygładza krótkie wizyty w bibliotece. |

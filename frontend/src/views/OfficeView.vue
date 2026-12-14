@@ -210,7 +210,8 @@ onUnmounted(() => {
   box-shadow: var(--shadow-soft);
   overflow: hidden;
 }
-.scene :deep(.desk-plate) {
+.scene :deep(.desk-plate .tag-name) {
+  display: block;
   padding: 0.1rem 0.55rem;
   border-radius: 999px;
   color: #fff;
@@ -219,65 +220,61 @@ onUnmounted(() => {
   white-space: nowrap;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
 }
-.scene :deep(.task-plate),
-.scene :deep(.helper-plate) {
-  pointer-events: auto;
-  max-width: 13rem;
-  padding: 0.1rem 0.45rem;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  color: var(--text);
-  font-size: 0.66rem;
-  line-height: 1.25;
-  text-align: center;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.25);
-}
-.scene :deep(.helper-plate) {
-  max-width: 11rem;
-  padding: 0.1rem 0.4rem;
-  font-size: 0.6rem;
-}
-/* Task plate hangs just below the desk's name plate (zero-size anchor at the same point). */
-.scene :deep(.task-anchor) {
-  position: relative;
-  width: 0;
-  height: 0;
-}
-.scene :deep(.task-anchor > .task-plate) {
-  position: absolute;
-  left: 0;
-  top: 0.75rem;
-  transform: translateX(-50%);
-  width: max-content;
-}
-/* Zoomed out: only the essentials, so plates do not cover each other. */
-.scene :deep(.far .line2),
-.scene :deep(.far .character-label.subagent),
-.scene :deep(.compact .character-label.subagent) {
-  display: none;
-}
-.scene :deep(.line1) {
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.scene :deep(.line2) {
-  color: var(--text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.scene :deep(.character-label) {
+.scene :deep(.character-label .tag-name) {
+  display: block;
   padding: 0 0.35rem;
   border-radius: 4px;
   background: rgb(43 43 43 / 0.72);
   color: #fff;
-  font-size: 0.68rem;
+  font-size: 0.72rem;
   white-space: nowrap;
 }
-.scene :deep(.character-label.subagent) {
-  font-size: 0.58rem;
+.scene :deep(.character-label.subagent .tag-name) {
+  font-size: 0.62rem;
+}
+/* Only the name is shown; the rest appears while the pointer is over the tag or the character, above everything else. */
+.scene :deep(.tag.has-details) {
+  pointer-events: auto;
+  cursor: default;
+}
+.scene :deep(.tag:hover),
+.scene :deep(.tag.hovered) {
+  z-index: 100000 !important;
+}
+.scene :deep(.tag-details) {
+  display: none;
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  margin-top: 0.25rem;
+  width: max-content;
+  max-width: 18rem;
+  padding: 0.3rem 0.55rem;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.75rem;
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+.scene :deep(.tag-details > :first-child) {
+  font-weight: 600;
+}
+.scene :deep(.tag:hover .tag-details),
+.scene :deep(.tag.hovered .tag-details) {
+  display: block;
+}
+/* Zoomed out: subagent tags are dropped, so the people's names do not cover each other. */
+.scene :deep(.far .character-label.subagent),
+.scene :deep(.compact .character-label.subagent) {
+  display: none;
+}
+.scene :deep(.far .character-label.subagent.hovered),
+.scene :deep(.compact .character-label.subagent.hovered) {
+  display: block;
 }
 .scene :deep(.bubble) {
   min-width: 1.4rem;

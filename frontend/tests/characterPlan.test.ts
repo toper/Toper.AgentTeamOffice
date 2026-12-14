@@ -16,6 +16,7 @@ describe('planCharacters', () => {
 
     const [main] = byKind(plan, 'main')
     expect(main.label).toBe('Jarek')
+    expect(main.name).toBe('Jarek')
     expect(main.id).toBe('1:a')
     expect(main.home).toEqual(slot.sitPosition)
     expect(main.facing).toBe(slot.facing)
@@ -33,6 +34,8 @@ describe('planCharacters', () => {
     )
 
     expect(byKind(plan, 'subagent').map(c => c.label).sort()).toEqual(['Jarek · Explore', 'Jarek · agent'])
+    // Over the subagent only its type; the owner is in the hover details.
+    expect(byKind(plan, 'subagent').map(c => c.name).sort()).toEqual(['Explore', 'agent'])
   })
 
   it('helper_label_has_folder', () => {
@@ -45,6 +48,7 @@ describe('planCharacters', () => {
 
     const [helper] = byKind(plan, 'helper')
     expect(helper.label).toBe('Jarek · ToperTriton')
+    expect(helper.name).toBe('Jarek')
     expect(helper.plate).toEqual({ line1: 'Jarek · ToperTriton · dev', line2: 'Silnik', tooltip: 'ToperTriton · dev\nSilnik' })
     expect(helper.home).toEqual(slot.helperSpots[0].position)
     expect(helper.seated).toBe(false)

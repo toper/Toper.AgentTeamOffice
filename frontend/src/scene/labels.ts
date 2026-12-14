@@ -9,27 +9,27 @@ export function createLabel(text: string, className: string): CSS2DObject {
 }
 
 /**
- * Task plate: one or two lines and a tooltip with the full text (textContent only, never innerHTML).
- * With `anchorClass` the plate sits in a zero-size anchor at the point, so CSS can place it beside
- * the point (e.g. just below a desk's name plate) instead of centred on it.
+ * Name tag: a short text that is always shown, and details (one line each) that appear only while
+ * the pointer is over the tag, so the scene stays readable with many people. textContent only.
  */
-export function createPlate(line1: string, line2: string | null, tooltip: string, className: string, anchorClass?: string): CSS2DObject {
+export function createTag(text: string, details: readonly string[], className: string): CSS2DObject {
   const element = document.createElement('div')
-  element.className = className
-  element.title = tooltip
-  for (const [text, lineClass] of [
-    [line1, 'line1'],
-    [line2, 'line2'],
-  ] as const) {
-    if (!text) continue
-    const line = document.createElement('div')
-    line.className = lineClass
-    line.textContent = text
-    element.append(line)
+  element.className = `${className} tag`
+  const name = document.createElement('span')
+  name.className = 'tag-name'
+  name.textContent = text
+  element.append(name)
+  const lines = details.filter(Boolean)
+  if (lines.length) {
+    element.classList.add('has-details')
+    const box = document.createElement('div')
+    box.className = 'tag-details'
+    for (const text of lines) {
+      const line = document.createElement('div')
+      line.textContent = text
+      box.append(line)
+    }
+    element.append(box)
   }
-  if (!anchorClass) return new CSS2DObject(element)
-  const anchor = document.createElement('div')
-  anchor.className = anchorClass
-  anchor.append(element)
-  return new CSS2DObject(anchor)
+  return new CSS2DObject(element)
 }
