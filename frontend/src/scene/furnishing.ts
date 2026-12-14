@@ -174,8 +174,9 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
     monitor.userData.monitor = true
     group.add(monitor)
   }
-  group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.15], top))
-  group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * 0.15], top))
+  // Keyboard and mouse near the front edge, within reach of the seated person.
+  group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.3], top))
+  group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * 0.3], top))
   // The group is rotated into the desk frame, so the seat goes in local coordinates: straight
   // behind the desk (+z), at the seat's distance.
   const seatDistance = Math.hypot(slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1])

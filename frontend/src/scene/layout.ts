@@ -82,8 +82,8 @@ export const MIN_SPOT_DISTANCE = 0.9
  */
 export const SIT_HEIGHT = 0.1
 export const SIT_FORWARD = 0.12
-/** Distance of the chair from the desk centre: the chair (~0.63 deep) stands clear of the desk edge. */
-export const SEAT_DISTANCE = 1.2
+/** Distance of the chair from the desk centre: the chair (~0.63 deep) is pushed up to the desk edge, so a typing person reaches the keyboard. */
+export const SEAT_DISTANCE = 0.95
 /**
  * Arc of subagent spots around the seat: five spots 32° apart (128° span), radius chosen so that
  * neighbours are MIN_SPOT_DISTANCE apart (2R sin 16° ≈ 0.91) and well clear of the chair.

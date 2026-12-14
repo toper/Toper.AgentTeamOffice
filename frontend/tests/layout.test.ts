@@ -113,8 +113,9 @@ describe('computeLayout', () => {
   it('seat_and_spots_are_on_the_outer_side', () => {
     for (let n = 1; n <= 20; n++)
       for (const d of computeLayout(n).desks) {
-        // The chair (~0.45 half-depth) stands clear of the desk's front edge.
-        expect(ahead(d, d.seat)).toBeLessThanOrEqual(-(DESK_DEPTH / 2 + 0.45))
+        // The chair (~0.32 half-depth) is pushed up to the desk's front edge, not under the desk.
+        expect(ahead(d, d.seat)).toBeLessThanOrEqual(-(DESK_DEPTH / 2 + 0.3))
+        expect(ahead(d, d.seat)).toBeGreaterThanOrEqual(-(DESK_DEPTH / 2 + 0.5))
         // Subagents behind the chair; helpers on the desk side of the chair (away from the arc),
         // beside the desk's end on the person's half, never across it.
         for (const s of d.subagentSpots) expect(ahead(d, s.position)).toBeLessThan(ahead(d, d.seat))
