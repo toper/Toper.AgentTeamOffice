@@ -247,7 +247,7 @@ export class OfficeScene {
     }
     this.roomGroup.add(
       buildLibrary(assets, layout),
-      buildLogo(this.track, assets, layout),
+      buildLogo(this.track, assets, layout, () => this.invalidate()),
       buildKitchen(assets, layout),
       buildDecor(assets, layout),
     )

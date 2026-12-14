@@ -251,15 +251,18 @@ function logoSize(cabinetTop: number, rowWidth: number) {
   return { width: height * LOGO_ASPECT, height, y: cabinetTop + LOGO_MARGIN + free / 2 }
 }
 
-/** The company logo as a flat sign on the back wall, centred over each cabinet row. */
-export function buildLogo(track: Track, assets: OfficeAssets, layout: OfficeLayout): Group {
+/**
+ * The company logo as a flat sign on the back wall, centred over each cabinet row. The picture loads
+ * in the background; `onLoad` lets the scene redraw then (it renders only on demand).
+ */
+export function buildLogo(track: Track, assets: OfficeAssets, layout: OfficeLayout, onLoad: () => void): Group {
   const group = new Group()
   const cabinet = assets.furniture.cabinet.size
   const cabinetTop = cabinet.y * CABINET_HEIGHT_SCALE
   for (const cabinets of layout.cabinets) {
     const size = logoSize(cabinetTop, fit(cabinets.width, cabinet.x) * cabinet.x)
     if (!size) continue
-    const texture = track(new TextureLoader().load(LOGO_URL))
+    const texture = track(new TextureLoader().load(LOGO_URL, onLoad))
     texture.colorSpace = SRGBColorSpace
     texture.anisotropy = 4
     // Unlit, so the brand colour stays the same under the scene lights and in both themes.
