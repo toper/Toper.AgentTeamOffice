@@ -45,6 +45,7 @@ export function connectOffice(
       if (delay > 0) await new Promise(resolve => setTimeout(resolve, delay))
       if (stopped) return
       store.connection = 'connecting'
+      chat?.beginSync()
       try {
         await connection.start()
         if (!stopped) store.connection = 'online'
@@ -64,7 +65,10 @@ export function connectOffice(
     connection.on('chatHistory', (messages: ChatMessage[]) => chat.applyHistory(messages))
     connection.on('chatMessage', (message: ChatMessage) => chat.add(message))
   }
-  connection.onreconnecting(() => (store.connection = 'connecting'))
+  connection.onreconnecting(() => {
+    store.connection = 'connecting'
+    chat?.beginSync() // An automatic reconnect is a new server connection: it gets a fresh history.
+  })
   connection.onreconnected(() => (store.connection = 'online'))
   connection.onclose(async () => {
     if (stopped) return // Deliberate stop (view left, logout): not a lost connection.

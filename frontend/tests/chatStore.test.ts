@@ -47,3 +47,26 @@ describe('chat store', () => {
     expect(chat.nick).toHaveLength(MAX_CHAT_NICK)
   })
 })
+
+describe('chat store sync', () => {
+  beforeEach(() => setActivePinia(createPinia()))
+
+  it('live_message_before_history_is_kept', () => {
+    const chat = useChatStore()
+    chat.beginSync()
+    chat.add(msg(7))
+    expect(chat.messages).toEqual([])
+    chat.applyHistory([msg(5), msg(6)])
+    expect(chat.messages.map(m => m.id)).toEqual([5, 6, 7])
+  })
+
+  it('live_message_also_in_history_is_not_doubled', () => {
+    const chat = useChatStore()
+    chat.beginSync()
+    chat.add(msg(6))
+    chat.applyHistory([msg(5), msg(6)])
+    expect(chat.messages.map(m => m.id)).toEqual([5, 6])
+    chat.add(msg(8))
+    expect(chat.messages.map(m => m.id)).toEqual([5, 6, 8])
+  })
+})

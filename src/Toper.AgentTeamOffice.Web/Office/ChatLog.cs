@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Text;
 
 namespace Toper.AgentTeamOffice.Web.Office;
@@ -19,7 +18,7 @@ public sealed class ChatLog(TimeProvider time)
 
     private readonly object _gate = new();
     private readonly Queue<ChatMessage> _messages = new();
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastSent = new();
+    private readonly Dictionary<string, DateTimeOffset> _lastSent = new();
     private long _nextId;
 
     public IReadOnlyList<ChatMessage> Recent()
@@ -40,16 +39,17 @@ public sealed class ChatLog(TimeProvider time)
             return null;
         }
 
-        var now = time.GetUtcNow();
-        if (_lastSent.TryGetValue(senderKey, out var last) && now - last < MinInterval)
-        {
-            error = "Za szybko — odczekaj chwilę.";
-            return null;
-        }
-        _lastSent[senderKey] = now;
-
+        // Check and update of the rate limit happen under one lock: parallel sends cannot both pass.
         lock (_gate)
         {
+            var now = time.GetUtcNow();
+            if (_lastSent.TryGetValue(senderKey, out var last) && now - last < MinInterval)
+            {
+                error = "Za szybko — odczekaj chwilę.";
+                return null;
+            }
+            _lastSent[senderKey] = now;
+
             var message = new ChatMessage(++_nextId, author, color, guest, clean, now);
             _messages.Enqueue(message);
             while (_messages.Count > Capacity) _messages.Dequeue();
@@ -59,7 +59,10 @@ public sealed class ChatLog(TimeProvider time)
     }
 
     /// <summary>Forgets the rate-limit entry of a sender that is gone (e.g. a closed connection).</summary>
-    public void Forget(string senderKey) => _lastSent.TryRemove(senderKey, out _);
+    public void Forget(string senderKey)
+    {
+        lock (_gate) _lastSent.Remove(senderKey);
+    }
 
     /// <summary>A guest's nickname: cleaned and shortened; empty means none.</summary>
     public static string CleanNick(string? nick) => Clean(nick, MaxNickLength);

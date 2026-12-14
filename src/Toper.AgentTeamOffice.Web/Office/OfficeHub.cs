@@ -69,7 +69,8 @@ public sealed class OfficeHub(
 
         var message = chat.TryAdd(key, author, color, guest, text, out var error)
             ?? throw new HubException(error);
-        await Clients.All.SendAsync("chatMessage", message, Context.ConnectionAborted);
+        // Not the sender's token: leaving right after sending must not cut the delivery to everyone else.
+        await Clients.All.SendAsync("chatMessage", message, CancellationToken.None);
     }
 
     private string ViewerKey => $"conn:{Context.ConnectionId}";
