@@ -3,7 +3,6 @@ namespace Toper.AgentTeamOffice.Web;
 public sealed record OfficeOptions
 {
     public string PublicUrl { get; init; } = "";
-    public int DeskCount { get; init; } = 12;
     public int ActiveTimeoutMinutes { get; init; } = 10;
     public int IdleTimeoutMinutes { get; init; } = 30;
     public int SubagentTimeoutMinutes { get; init; } = 10;
@@ -30,7 +29,6 @@ public sealed record OfficeOptions
         return new OfficeOptions
         {
             PublicUrl = c["ATO_PUBLIC_URL"] ?? defaults.PublicUrl,
-            DeskCount = Int("ATO_DESK_COUNT", defaults.DeskCount),
             ActiveTimeoutMinutes = Int("ATO_ACTIVE_TIMEOUT_MINUTES", defaults.ActiveTimeoutMinutes),
             IdleTimeoutMinutes = Int("ATO_IDLE_TIMEOUT_MINUTES", defaults.IdleTimeoutMinutes),
             SubagentTimeoutMinutes = Int("ATO_SUBAGENT_TIMEOUT_MINUTES", defaults.SubagentTimeoutMinutes),

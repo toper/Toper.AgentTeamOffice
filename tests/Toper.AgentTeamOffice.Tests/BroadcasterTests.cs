@@ -12,6 +12,32 @@ public class BroadcasterTests
     private static SessionView Session(string state) => new("1:s", 1, "s", "app", null, null, state, T);
     private static SubagentView Sub(string state) => new("1:s:a", "1:s", 1, "a", null, state, T);
 
+    [Theory]
+    [InlineData(0, 8)]
+    [InlineData(5, 8)]
+    [InlineData(8, 8)]
+    [InlineData(9, 10)]
+    [InlineData(10, 10)]
+    [InlineData(13, 14)]
+    public void Office_has_whole_pairs_for_the_highest_desk_and_at_least_four_pairs(int highestDesk, int desks) =>
+        Assert.Equal(desks, DeskPlan.CountFor(highestDesk));
+
+    [Fact]
+    public void Desk_count_change_goes_first_and_the_last_one_wins()
+    {
+        var user = new UserView(1, "Ala", "#112233", 9);
+        var result = OfficeBroadcaster.Coalesce([
+            new UserUpdated(user),
+            new DeskCountChanged(10),
+            new SessionUpdated(Session(ActorState.Computer)),
+            new DeskCountChanged(12),
+        ]);
+
+        Assert.Equal(12, Assert.IsType<DeskCountChanged>(result[0]).DeskCount);
+        Assert.IsType<UserUpdated>(result[1]);
+        Assert.Equal(3, result.Count);
+    }
+
     [Fact]
     public void Coalesces_updates_for_same_key()
     {

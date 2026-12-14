@@ -26,10 +26,10 @@ public static partial class AdminEndpoints
     private static bool ValidPassword(string? p) =>
         p is not null && p.Length >= ProfileEndpoints.MinPasswordLength && p.Length <= MaxPasswordLength;
 
-    private static bool ValidProfile(string? displayName, string? color, int? desk, OfficeOptions options) =>
+    private static bool ValidProfile(string? displayName, string? color, int? desk, UserDirectory directory) =>
         !string.IsNullOrWhiteSpace(displayName) && displayName.Trim().Length <= 100
         && color is not null && ColorPattern().IsMatch(color)
-        && (desk is null || (desk >= 1 && desk <= options.DeskCount));
+        && (desk is null || (desk >= 1 && desk <= DeskPlan.AssignableFor(directory.DeskCount)));
 
     private static IEnumerable<OfficeDelta> LiveDeltasOf(OfficeState state, int userId)
     {
@@ -42,7 +42,9 @@ public static partial class AdminEndpoints
     {
         var group = app.MapGroup("/api/admin").RequireAuthorization(AuthEndpoints.AdminPolicy);
 
-        group.MapGet("/settings", (OfficeOptions options) => Results.Ok(new { options.DeskCount }));
+        // Desks an admin may assign: the office's desks plus one more pair (assigning one grows the office).
+        group.MapGet("/settings", (UserDirectory directory) =>
+            Results.Ok(new { DeskCount = DeskPlan.AssignableFor(directory.DeskCount) }));
 
         group.MapGet("/users", async (AppDbContext db) =>
         {
@@ -60,12 +62,12 @@ public static partial class AdminEndpoints
         // Name checks and the writes that follow them run under the plugin-account gate, like enrollment:
         // otherwise an enrollment and an admin write could both see a name as free.
         group.MapPost("/users", async (CreateUserRequest body, AppDbContext db, IPasswordHasher<User> hasher,
-            OfficeOptions options, UserDirectory directory, IOfficeSink sink, TimeProvider time, PluginAccountService accounts) =>
+            UserDirectory directory, IOfficeSink sink, TimeProvider time, PluginAccountService accounts) =>
         {
             var login = body.Login?.Trim();
             if (string.IsNullOrEmpty(login) || login.Length > 64
                 || !ValidPassword(body.Password)
-                || !ValidProfile(body.DisplayName, body.Color, body.Desk, options))
+                || !ValidProfile(body.DisplayName, body.Color, body.Desk, directory))
                 return Results.BadRequest();
 
             var user = new User
@@ -98,10 +100,10 @@ public static partial class AdminEndpoints
         });
 
         group.MapPut("/users/{id:int}", async (int id, UpdateUserRequest body, ClaimsPrincipal principal, AppDbContext db,
-            OfficeOptions options, UserDirectory directory, OfficeState state, ApiKeyService keys, IOfficeSink sink,
+            UserDirectory directory, OfficeState state, ApiKeyService keys, IOfficeSink sink,
             PluginAccountService accounts) =>
         {
-            if (!ValidProfile(body.DisplayName, body.Color, body.Desk, options)) return Results.BadRequest();
+            if (!ValidProfile(body.DisplayName, body.Color, body.Desk, directory)) return Results.BadRequest();
             if (id == int.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!) && (!body.IsActive || !body.IsAdmin))
                 return Results.BadRequest();
 

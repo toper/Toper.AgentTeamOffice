@@ -69,14 +69,14 @@ public class AdminTests
         {
             ["ATO_ADMIN_LOGIN"] = TestUsers.AdminLogin,
             ["ATO_ADMIN_PASSWORD"] = TestUsers.AdminPassword,
-            ["ATO_DESK_COUNT"] = "7",
         });
         var admin = await TestUsers.LoggedInClientAsync(app, TestUsers.AdminLogin, TestUsers.AdminPassword);
         await TestUsers.AddUserAsync(app, "ala", Pass);
         var ala = await TestUsers.LoggedInClientAsync(app, "ala", Pass);
 
         var settings = await admin.GetFromJsonAsync<JsonElement>("/api/admin/settings");
-        Assert.Equal(7, settings.GetProperty("deskCount").GetInt32());
+        // An empty office has DeskPlan.MinDesks desks; an admin may also assign the next pair.
+        Assert.Equal(DeskPlan.MinDesks + 2, settings.GetProperty("deskCount").GetInt32());
         Assert.Equal(HttpStatusCode.Forbidden, (await ala.GetAsync("/api/admin/settings")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await app.CreateHttpsClient().GetAsync("/api/admin/settings")).StatusCode);
     }
@@ -124,7 +124,7 @@ public class AdminTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(13)]
+    [InlineData(DeskPlan.MinDesks + 3)]
     public async Task Desk_out_of_range_returns_400(int desk)
     {
         var (app, admin) = await SetupAsync();
@@ -352,6 +352,23 @@ public class AdminTests
         Assert.Equal(id, (await NextAsync(ch["userUpdated"], app)).GetProperty("id").GetInt32());
         Assert.Equal($"{id}:s1", (await NextAsync(ch["sessionUpdated"], app)).GetProperty("key").GetString());
         Assert.Equal($"{id}:s1:a1", (await NextAsync(ch["subagentUpdated"], app)).GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task Assigning_a_desk_beyond_the_office_grows_it_for_everyone()
+    {
+        var (app, admin) = await SetupAsync();
+        using var _a = app;
+        await app.Services.GetRequiredService<OfficeBroadcaster>().FlushAsync(); // the initial count goes out
+        var (connection, ch) = await ConnectHubAsync(app, "deskCountChanged", "userUpdated");
+        await using var _c = connection;
+
+        var id = await CreateAsync(admin, NewUser("ala", desk: DeskPlan.MinDesks + 1));
+
+        Assert.Equal(DeskPlan.MinDesks + 2, (await NextAsync(ch["deskCountChanged"], app)).GetProperty("deskCount").GetInt32());
+        Assert.Equal(id, (await NextAsync(ch["userUpdated"], app)).GetProperty("id").GetInt32());
+        var settings = await admin.GetFromJsonAsync<JsonElement>("/api/admin/settings");
+        Assert.Equal(DeskPlan.MinDesks + 4, settings.GetProperty("deskCount").GetInt32());
     }
 
     [Fact]

@@ -11,7 +11,7 @@ namespace Toper.AgentTeamOffice.Web.Office;
 /// The only client-to-server call is <see cref="SendChat"/>.
 /// </summary>
 public sealed class OfficeHub(
-    OfficeState state, UserDirectory users, OfficeOptions options, OfficeBroadcaster broadcaster,
+    OfficeState state, UserDirectory users, OfficeBroadcaster broadcaster,
     ChatLog chat, AppDbContext db) : Hub
 {
     public override async Task OnConnectedAsync()
@@ -20,9 +20,10 @@ public sealed class OfficeHub(
         await broadcaster.RunExclusiveAsync(async () =>
         {
             var (sessions, subagents) = state.Live();
+            var (visibleUsers, deskCount) = users.Current;
             var snapshot = new OfficeSnapshot(
-                options.DeskCount,
-                users.All,
+                deskCount,
+                visibleUsers,
                 sessions.Where(s => users.IsVisible(s.UserId)).ToList(),
                 subagents.Where(s => users.IsVisible(s.UserId)).ToList());
             await Clients.Caller.SendAsync("snapshot", snapshot);

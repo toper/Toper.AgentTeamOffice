@@ -19,7 +19,7 @@ public sealed record EnrollOutcome(EnrollStatus Status, string? Key = null, stri
 /// so two writers can never both see a name as free and give one identity two owners.
 /// </summary>
 public sealed class PluginAccountService(
-    IServiceScopeFactory scopes, ApiKeyService keys, UserDirectory directory, IOfficeSink sink, OfficeOptions options, TimeProvider time)
+    IServiceScopeFactory scopes, ApiKeyService keys, UserDirectory directory, IOfficeSink sink, TimeProvider time)
 {
     private const int MaxKeyNameLength = 40;
     private const string DefaultKeyName = "plugin";
@@ -63,7 +63,7 @@ public sealed class PluginAccountService(
                 PasswordHash = "",
                 IsPluginAccount = true,
                 Color = Palette[await db.Users.CountAsync() % Palette.Length],
-                Desk = await DeskAllocator.LowestFreeAsync(db, options.DeskCount),
+                Desk = await DeskAllocator.LowestFreeAsync(db),
                 IsAdmin = false,
                 IsActive = true,
                 CreatedAt = time.GetUtcNow(),
@@ -76,7 +76,7 @@ public sealed class PluginAccountService(
             catch (DbUpdateException)
             {
                 // An admin may have taken the desk in the meantime: retry once with a fresh desk (and login).
-                user.Desk = await DeskAllocator.LowestFreeAsync(db, options.DeskCount);
+                user.Desk = await DeskAllocator.LowestFreeAsync(db);
                 user.Login = NewLogin();
                 await db.SaveChangesAsync();
             }

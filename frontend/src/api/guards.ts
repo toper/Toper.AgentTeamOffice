@@ -47,6 +47,7 @@ export function isUserView(v: unknown): v is UserView {
 
 const isKeyPayload = (v: unknown): v is { key: string } => isObject(v) && isStr(v.key)
 const isUserIdPayload = (v: unknown): v is { userId: number } => isObject(v) && isNum(v.userId)
+const isDeskCountPayload = (v: unknown): v is { deskCount: number } => isObject(v) && Number.isInteger(v.deskCount) && (v.deskCount as number) >= 0
 
 export const deltaGuards: { [K in OfficeDeltaKind]: (v: unknown) => v is OfficeDeltas[K] } = {
   sessionUpdated: isSessionView,
@@ -55,6 +56,7 @@ export const deltaGuards: { [K in OfficeDeltaKind]: (v: unknown) => v is OfficeD
   subagentRemoved: isKeyPayload,
   userUpdated: isUserView,
   userRemoved: isUserIdPayload,
+  deskCountChanged: isDeskCountPayload,
 }
 
 /** Keeps only the items that pass `guard`; a non-array yields an empty list. */
