@@ -5,10 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Biuro agentów</title>
     <script>
-      // Theme before the first paint (no flash): light unless the user chose dark (see src/theme.ts).
+      // Theme before the first paint (no flash): dark unless the user chose light (see src/theme.ts).
+      var dark = true
       try {
-        if (localStorage.getItem('theme') === 'dark') document.documentElement.classList.add('theme-dark')
+        dark = localStorage.getItem('theme') !== 'light'
       } catch (e) {}
+      if (dark) document.documentElement.classList.add('theme-dark')
     </script>
   </head>
   <body>

@@ -3,12 +3,14 @@ import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { connectOffice, type OfficeConnection } from '../api/officeHub'
 import type { ActorState, SessionView, UserView } from '../api/types'
+import ChatPanel from '../components/ChatPanel.vue'
 import { buildDeskModel } from '../office/deskModel'
 import { computeLayout } from '../scene/layout'
 import { retryWithBackoff } from '../scene/retry'
 import type { OfficeScene } from '../scene/OfficeScene'
 import { redirectToLoginIfLoggedOut } from '../sessionLost'
 import { useAuthStore } from '../stores/auth'
+import { useChatStore } from '../stores/chat'
 import { useOfficeStore } from '../stores/office'
 import { theme } from '../theme'
 
@@ -16,6 +18,7 @@ import { theme } from '../theme'
 // readers (and becomes visible when WebGL is unavailable).
 const office = useOfficeStore()
 const auth = useAuthStore()
+const chat = useChatStore()
 const router = useRouter()
 
 const stateLabels: Record<ActorState, string> = {
@@ -105,9 +108,13 @@ async function startScene() {
 }
 
 let connection: OfficeConnection | undefined
+function sendChat(text: string, nick: string | null) {
+  return connection ? connection.sendChat(text, nick) : Promise.reject(new Error('offline'))
+}
+
 onMounted(() => {
   mounted = true
-  connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router))
+  connection = connectOffice(office, () => redirectToLoginIfLoggedOut(auth, router), chat)
   void startScene()
 })
 onUnmounted(() => {
@@ -125,33 +132,39 @@ onUnmounted(() => {
     <!-- Counts and the connection status are in the top bar. -->
     <h1 class="visually-hidden">Biuro</h1>
 
-    <div v-show="!sceneError" ref="sceneHost" class="scene" aria-hidden="true"></div>
-    <p v-if="sceneError" class="error" role="status">{{ sceneError }}</p>
+    <div class="body">
+      <div class="stage">
+        <div v-show="!sceneError" ref="sceneHost" class="scene" aria-hidden="true"></div>
+        <p v-if="sceneError" class="error" role="status">{{ sceneError }}</p>
 
-    <section :class="{ 'visually-hidden': !sceneError }" aria-label="Stan biura">
-      <p v-if="desks.length === 0">Nikt nie ma jeszcze przypisanego biurka.</p>
-      <ul class="desks">
-        <li v-for="{ user, model } in desks" :key="user.id">
-          <strong :style="{ color: user.color }">Biurko {{ user.desk }} – {{ user.displayName }}</strong>
-          <template v-if="model.main">
-            <div>
-              {{ task(model.main) }} — {{ stateLabels[model.main.state] }}
-              <div v-if="model.main.title" class="title">{{ model.main.title }}</div>
-            </div>
-            <ul>
-              <li v-for="h in model.helpers" :key="h.key">
-                pomocnik: {{ task(h) }} — {{ stateLabels[h.state] }}<span v-if="h.title"> ({{ h.title }})</span>
-              </li>
-              <li v-for="a in model.subagents" :key="a.key">
-                subagent {{ a.agentType ?? a.agentId }} — {{ stateLabels[a.state] }}
-              </li>
-              <li v-if="model.overflow > 0">+{{ model.overflow }}</li>
-            </ul>
-          </template>
-          <div v-else class="empty">nieobecny</div>
-        </li>
-      </ul>
-    </section>
+        <section :class="{ 'visually-hidden': !sceneError }" aria-label="Stan biura">
+          <p v-if="desks.length === 0">Nikt nie ma jeszcze przypisanego biurka.</p>
+          <ul class="desks">
+            <li v-for="{ user, model } in desks" :key="user.id">
+              <strong :style="{ color: user.color }">Biurko {{ user.desk }} – {{ user.displayName }}</strong>
+              <template v-if="model.main">
+                <div>
+                  {{ task(model.main) }} — {{ stateLabels[model.main.state] }}
+                  <div v-if="model.main.title" class="title">{{ model.main.title }}</div>
+                </div>
+                <ul>
+                  <li v-for="h in model.helpers" :key="h.key">
+                    pomocnik: {{ task(h) }} — {{ stateLabels[h.state] }}<span v-if="h.title"> ({{ h.title }})</span>
+                  </li>
+                  <li v-for="a in model.subagents" :key="a.key">
+                    subagent {{ a.agentType ?? a.agentId }} — {{ stateLabels[a.state] }}
+                  </li>
+                  <li v-if="model.overflow > 0">+{{ model.overflow }}</li>
+                </ul>
+              </template>
+              <div v-else class="empty">nieobecny</div>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <ChatPanel :guest="auth.me?.isViewer ?? false" :online="office.connection === 'online'" :send="sendChat" />
+    </div>
 
     <footer>
       Modele 3D: <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">Kenney</a> (CC0)
@@ -169,6 +182,25 @@ onUnmounted(() => {
   flex: 1;
   min-height: 0;
   box-sizing: border-box;
+}
+.body {
+  display: flex;
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+}
+.stage {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+@media (max-width: 900px) {
+  .body {
+    flex-direction: column;
+  }
 }
 .scene {
   position: relative;

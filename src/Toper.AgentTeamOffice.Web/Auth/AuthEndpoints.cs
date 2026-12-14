@@ -18,8 +18,6 @@ public static class AuthEndpoints
     /// <summary>Claim holding <see cref="User.SecurityStamp"/> from the moment of login.</summary>
     public const string SecurityStampClaim = "ato:stamp";
 
-    private const string ViewerColor = "#8A8F98";
-
     public sealed record LoginRequest(string? Login, string? Password);
     public sealed record LoginLinkRequest(string? Token);
 
@@ -150,7 +148,7 @@ public static class AuthEndpoints
             {
                 return Results.Ok(new
                 {
-                    Id = 0, Login = principal.FindFirstValue(ClaimTypes.Name), ViewerAccount.DisplayName, Color = ViewerColor,
+                    Id = 0, Login = principal.FindFirstValue(ClaimTypes.Name), ViewerAccount.DisplayName, Color = ViewerAccount.Color,
                     Desk = (int?)null, IsAdmin = false, IsPluginAccount = false, IsViewer = true,
                 });
             }

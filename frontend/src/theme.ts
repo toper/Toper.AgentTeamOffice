@@ -1,7 +1,7 @@
 import { ref } from 'vue'
 
 /**
- * Light (default) or dark theme. The choice lives in localStorage "theme"; the class `theme-dark`
+ * Dark (default) or light theme. The choice lives in localStorage "theme"; the class `theme-dark`
  * on <html> switches the CSS variables. index.html applies the stored choice before the first paint.
  */
 export type Theme = 'light' | 'dark'
@@ -9,12 +9,12 @@ export type Theme = 'light' | 'dark'
 export const THEME_KEY = 'theme'
 export const DARK_CLASS = 'theme-dark'
 
-/** Only an explicit "dark" turns the dark theme on; anything else (or no storage) is light. */
+/** Only an explicit "light" turns the light theme on; anything else (or no storage) is dark. */
 export function storedTheme(storage: Pick<Storage, 'getItem'> | undefined): Theme {
   try {
-    return storage?.getItem(THEME_KEY) === 'dark' ? 'dark' : 'light'
+    return storage?.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
   } catch {
-    return 'light' // Storage blocked (privacy settings).
+    return 'dark' // Storage blocked (privacy settings).
   }
 }
 

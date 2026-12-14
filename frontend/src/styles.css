@@ -1,4 +1,4 @@
-/* Theme: light by default, dark with the class theme-dark on <html> (src/theme.ts). */
+/* Theme: dark by default (class theme-dark on <html>), light when chosen (src/theme.ts). */
 :root {
   --bg: #f5f7fa;
   --surface: #fff;

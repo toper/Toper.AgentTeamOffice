@@ -34,6 +34,7 @@ builder.Services.AddOfficeRateLimits();
 builder.Services.AddSingleton(new ToolClassifier());
 builder.Services.AddSingleton<OfficeState>();
 builder.Services.AddSingleton<UserDirectory>();
+builder.Services.AddSingleton<ChatLog>();
 builder.Services.AddSingleton<OfficeBroadcaster>();
 builder.Services.AddSingleton<IOfficeSink>(sp => sp.GetRequiredService<OfficeBroadcaster>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<OfficeBroadcaster>());
