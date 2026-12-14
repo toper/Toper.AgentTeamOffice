@@ -7,7 +7,7 @@ describe('poseFor', () => {
     ['computer', { anim: 'type', at: 'desk', bubble: null, monitorOn: true }],
     ['library', { anim: 'browse', at: 'shelf', bubble: null, monitorOn: true }],
     ['thinking', { anim: 'leanBack', at: 'desk', bubble: '…', monitorOn: true }],
-    ['waiting', { anim: 'raiseHand', at: 'desk', bubble: '!', monitorOn: true }],
+    ['waiting', { anim: 'raiseHand', at: 'desk', bubble: '?', monitorOn: true }],
     ['idle', { anim: 'relax', at: 'desk', bubble: null, monitorOn: false }],
   ])('maps_%s_as_in_the_spec_table', (state, pose) => {
     expect(poseFor(state)).toEqual(pose)

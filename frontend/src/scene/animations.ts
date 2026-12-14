@@ -1,7 +1,7 @@
 import type { ActorState } from '../api/types'
 
 export type Anim = 'type' | 'browse' | 'leanBack' | 'relax' | 'raiseHand' | 'sitIdle'
-export type Bubble = '…' | '!' | null
+export type Bubble = '…' | '?' | null
 
 export interface Pose {
   anim: Anim
@@ -16,7 +16,7 @@ const POSES: Record<ActorState, Pose> = {
   computer: { anim: 'type', at: 'desk', bubble: null, monitorOn: true },
   library: { anim: 'browse', at: 'shelf', bubble: null, monitorOn: true },
   thinking: { anim: 'leanBack', at: 'desk', bubble: '…', monitorOn: true },
-  waiting: { anim: 'raiseHand', at: 'desk', bubble: '!', monitorOn: true },
+  waiting: { anim: 'raiseHand', at: 'desk', bubble: '?', monitorOn: true },
   idle: { anim: 'relax', at: 'desk', bubble: null, monitorOn: false },
 }
 
