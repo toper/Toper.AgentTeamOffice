@@ -4,10 +4,12 @@ import {
   DoubleSide,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   PlaneGeometry,
   RepeatWrapping,
   SRGBColorSpace,
+  TextureLoader,
   type Material,
   type Object3D,
 } from 'three'
@@ -41,6 +43,13 @@ const COUNTER: Recolor = { wood: '#f4f4f2', woodDark: '#d9dcdf' }
 const WALL_HEIGHT = 2.6
 const WALL_THICKNESS = 0.15
 const CABINET_HEIGHT_SCALE = 1.15
+
+/** Company logo on the back wall above the cabinets (public/brand), width / height of the image. */
+const LOGO_URL = '/brand/pirios-logo.png'
+const LOGO_ASPECT = 1000 / 243
+const LOGO_MAX_HEIGHT = 0.75
+/** Free wall left above the cabinets and under the ceiling edge. */
+const LOGO_MARGIN = 0.06
 
 /** Collects geometries, materials and textures created here so the scene can dispose them. */
 export type Track = <T extends { dispose(): void }>(resource: T) => T
@@ -216,16 +225,52 @@ export function buildLibrary(assets: OfficeAssets, layout: OfficeLayout): Group 
   for (const cabinets of layout.cabinets) {
     const row = at(new Group(), cabinets.position)
     const count = fit(cabinets.width, cabinet.x)
+    const logo = logoSize(cabinetTop, count * cabinet.x)
     for (let i = 0; i < count; i++) {
       const x = (i - (count - 1) / 2) * cabinet.x
       const unit = at(assets.instance('cabinet', CABINET), [x, 0])
       unit.scale.y = CABINET_HEIGHT_SCALE
+      row.add(unit)
+      // Plants stand only beside the logo, so they do not cover it.
+      if (logo && Math.abs(x) < logo.width / 2 + cabinet.x / 2) continue
       // Alternate the two plant models; the taller potted plant is halved to match the small one.
       const plant = at(assets.instance(i % 2 ? 'plant' : 'plantSmall'), [x, 0], cabinetTop)
       if (i % 2) plant.scale.setScalar(0.5)
-      row.add(unit, plant)
+      row.add(plant)
     }
     group.add(row)
+  }
+  return group
+}
+
+/** Size and height of the logo over a cabinet row, or nothing when the wall there is too low or short. */
+function logoSize(cabinetTop: number, rowWidth: number) {
+  const free = WALL_HEIGHT - cabinetTop - 2 * LOGO_MARGIN
+  const height = Math.min(LOGO_MAX_HEIGHT, free, (rowWidth * 0.8) / LOGO_ASPECT)
+  if (height < 0.2) return undefined
+  return { width: height * LOGO_ASPECT, height, y: cabinetTop + LOGO_MARGIN + free / 2 }
+}
+
+/**
+ * The company logo as a flat sign on the back wall, centred over each cabinet row. The picture loads
+ * in the background; `onLoad` lets the scene redraw then (it renders only on demand).
+ */
+export function buildLogo(track: Track, assets: OfficeAssets, layout: OfficeLayout, onLoad: () => void): Group {
+  const group = new Group()
+  const cabinet = assets.furniture.cabinet.size
+  const cabinetTop = cabinet.y * CABINET_HEIGHT_SCALE
+  for (const cabinets of layout.cabinets) {
+    const size = logoSize(cabinetTop, fit(cabinets.width, cabinet.x) * cabinet.x)
+    if (!size) continue
+    const texture = track(new TextureLoader().load(LOGO_URL, onLoad))
+    texture.colorSpace = SRGBColorSpace
+    texture.anisotropy = 4
+    // Unlit, so the brand colour stays the same under the scene lights and in both themes.
+    const material = track(new MeshBasicMaterial({ map: texture, transparent: true, toneMapped: false }))
+    const sign = new Mesh(track(new PlaneGeometry(size.width, size.height)), material)
+    // On the wall face just behind the cabinets.
+    sign.position.set(cabinets.position[0], size.y, -layout.room.depth / 2 + 0.01)
+    group.add(sign)
   }
   return group
 }
