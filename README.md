@@ -38,7 +38,7 @@ Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów
 - 🏷️ **Nad biurkiem widać, nad czym pracuje dana osoba:** `katalog · gałąź` i tytuł sesji.
 - 💬 **Czat dla oglądających** po prawej stronie biura: każdy zalogowany (także wspólne konto podglądu – z własnym podpisem, oznaczony jako „gość”) może coś napisać, inni widzą to na żywo; serwer trzyma w pamięci ostatnie 100 wiadomości (znikają po restarcie), limit 500 znaków i 1 wiadomość na sekundę na osobę, panel można zwinąć.
 - 🌗 **Ciemny i jasny motyw** (domyślnie ciemny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
-- 🔖 **Wersja builda w stopce** (np. „wersja 2026.12.10-1432”: data i godzina budowania).
+- 🔖 **Wersja builda w stopce** (np. „Pirios · wersja 2026.12.10-1432”: data i godzina budowania).
 - 🔒 **Promptów nie widać.** Nigdy nie opuszczają komputera członka zespołu.
 
 Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. Koledzy podpinają swoje Claude Code jednym wpisem w `settings.json`.
