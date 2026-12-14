@@ -1,6 +1,6 @@
 import type { ActorState, SessionView, SubagentView, UserView } from '../api/types'
 import { buildDeskModel, MAX_VISIBLE_SUBAGENTS } from '../office/deskModel'
-import { CHARACTERS, isCharacterName, type CharacterName } from './assets'
+import { isCharacterName, type CharacterName } from './assets'
 import { CHARACTER_SCALE, type DeskSlot, type Point } from './layout'
 
 /** Subagents are drawn smaller than people (spec §8.2: "mniejsze postacie"). */
@@ -77,17 +77,6 @@ export const DEFAULT_CHARACTER: CharacterName = 'business-male-06'
 /** The character model of a user: the chosen one when this client knows it, else the default. */
 export function modelFor(chosen?: string | null): CharacterName {
   return isCharacterName(chosen) ? chosen : DEFAULT_CHARACTER
-}
-
-/**
- * A subagent's model: one of the variants other than its owner's, chosen from the subagent key, so
- * subagents read as the user's helpers rather than copies of the user.
- */
-export function subagentModelFor(key: string, chosen?: string | null): CharacterName {
-  const others = CHARACTERS.filter(c => c !== modelFor(chosen))
-  let hash = 0
-  for (let i = 0; i < key.length; i++) hash = Math.imul(hash ^ key.charCodeAt(i), 0x01000193)
-  return others[(hash >>> 0) % others.length]
 }
 
 /** `#rrggbb` moved `amount` (0–1) of the way towards white. */
@@ -208,8 +197,8 @@ export function planCharacters(
     const spot = slot.subagentSpots[index]
     if (!spot) continue
     characters.push({
+      // A subagent is a clone of its owner (same model from base), smaller and with a lighter ring.
       ...base,
-      model: subagentModelFor(a.key, user.character),
       tagLift: index % 2 ? SUBAGENT_TAG_LIFT : 0,
       id: a.key,
       kind: 'subagent',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS } from '../src/scene/assets'
-import { DEFAULT_CHARACTER, lighten, modelFor, planCharacters, SUBAGENT_SCALE, subagentModelFor, syncArrivals, taskPlate } from '../src/scene/characterPlan'
+import { DEFAULT_CHARACTER, lighten, modelFor, planCharacters, SUBAGENT_SCALE, syncArrivals, taskPlate } from '../src/scene/characterPlan'
 import { CHARACTER_SCALE, computeLayout } from '../src/scene/layout'
 import { session, subagent, user } from './fixtures'
 
@@ -136,7 +136,7 @@ describe('planCharacters', () => {
     expect(plan.task).toBeNull()
   })
 
-  it('everyone_shares_the_users_colour_and_subagents_wear_another_model', () => {
+  it('everyone_shares_the_users_colour_and_model_subagents_are_clones', () => {
     const plan = planCharacters(
       jarek,
       [session('1:a', 1, at(1)), session('1:b', 1, at(0))],
@@ -147,7 +147,7 @@ describe('planCharacters', () => {
     expect(new Set(plan.characters.map(c => c.color))).toEqual(new Set(['#2c7be5']))
     expect(byKind(plan, 'main')[0].model).toBe(modelFor())
     expect(byKind(plan, 'helper')[0].model).toBe(modelFor())
-    expect(byKind(plan, 'subagent')[0].model).toBe(subagentModelFor('x'))
+    expect(byKind(plan, 'subagent')[0].model).toBe(modelFor())
   })
 
   it('a_third_session_of_the_same_user_gets_no_character', () => {
@@ -212,12 +212,6 @@ describe('colours_and_models', () => {
     expect(lighten('#2c7be5', 0.35)).toBe('#76a9ee')
   })
 
-  it('subagent_model_is_deterministic_and_never_the_owners', () => {
-    for (const key of ['a', 'b', 'agent-123', '2:s:x']) expect(subagentModelFor(key)).not.toBe(modelFor())
-    expect(subagentModelFor('k')).toBe(subagentModelFor('k'))
-    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f'].map(k => subagentModelFor(k))).size).toBeGreaterThan(1)
-  })
-
   it('without_a_choice_everyone_gets_the_default_model', () => {
     expect(modelFor()).toBe(DEFAULT_CHARACTER)
     expect(DEFAULT_CHARACTER).toBe('business-male-06')
@@ -250,7 +244,15 @@ describe('chosen character', () => {
     expect(modelFor('no-such-model')).toBe(DEFAULT_CHARACTER)
   })
 
-  it('subagents_differ_from_the_chosen_model', () => {
-    for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) expect(subagentModelFor(key, 'female-adult-14')).not.toBe('female-adult-14')
+  it('subagents_are_clones_of_the_owners_chosen_model', () => {
+    const plan = planCharacters(
+      { ...jarek, character: 'female-adult-14' },
+      [session('1:a', 1, at(1))],
+      ['a', 'b', 'c'].map((k, i) => subagent(k, '1:a', 1, at(2 + i))),
+      slot,
+    )
+    const subagents = byKind(plan, 'subagent')
+    expect(subagents).toHaveLength(3)
+    for (const s of subagents) expect(s.model).toBe('female-adult-14')
   })
 })
