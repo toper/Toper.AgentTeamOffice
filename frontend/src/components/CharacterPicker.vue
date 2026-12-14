@@ -59,7 +59,6 @@ const isChosen = (name: CharacterName) => (isCharacterName(props.modelValue) ? p
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(6.5rem, 1fr));
   gap: 0.6rem;
-  max-width: 44rem;
 }
 .option {
   display: flex;
