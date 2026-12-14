@@ -21,6 +21,8 @@ const FURNITURE = {
   door: 'doorway',
   plant: 'pottedPlant',
   plantSmall: 'plantSmall2',
+  plantSmall1: 'plantSmall1',
+  plantSmall3: 'plantSmall3',
   table: 'tableRound',
   kitchenChair: 'chairModernCushion',
   counter: 'kitchenCabinet',
