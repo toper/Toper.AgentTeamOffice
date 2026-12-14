@@ -136,7 +136,7 @@ describe('planCharacters', () => {
     expect(plan.task).toBeNull()
   })
 
-  it('everyone_shares_the_users_colour_and_subagents_wear_another_model', () => {
+  it('everyone_shares_the_users_colour_and_model_subagents_are_clones', () => {
     const plan = planCharacters(
       jarek,
       [session('1:a', 1, at(1)), session('1:b', 1, at(0))],
