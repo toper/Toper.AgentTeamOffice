@@ -167,8 +167,7 @@ onUnmounted(() => {
     </div>
 
     <footer>
-      Modele 3D: <a href="https://kenney.nl" target="_blank" rel="noopener noreferrer">Kenney</a> (CC0)
-      <span class="version tabular">· wersja {{ appVersion }}</span>
+      Pirios <span class="version tabular">· wersja {{ appVersion }}</span>
     </footer>
   </main>
 </template>
