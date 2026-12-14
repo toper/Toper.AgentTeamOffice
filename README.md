@@ -32,7 +32,7 @@
 
 Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
 
-- 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma. Nad postaciami widać tylko imiona (u subagentów: typ agenta); folder, gałąź i tytuł sesji pokazują się po najechaniu myszką na wizytówkę.
+- 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma. Nad postaciami widać tylko imiona (u subagentów: typ agenta); folder, gałąź i tytuł sesji pokazują się po najechaniu myszką na wizytówkę albo na samą postać.
 - 🧑‍💻 **Realistyczna postać na krążku w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów i czyta, myśli, czeka na zgodę z podniesioną ręką albo odpoczywa rozsiadła na krześle.
 - 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 30 (15 kobiet, 15 mężczyzn, stroje biurowe i codzienne); admin może ją zmienić w panelu. Zmianę od razu widać u wszystkich. Kto nie wybrał, ma postać domyślną (mężczyzna w białej koszuli).
 - 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** („Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.

@@ -1,4 +1,4 @@
-import { AnimationClip, AnimationMixer, AnimationUtils, LoopPingPong, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, SkinnedMesh, Vector3, type Bone, type Object3D } from 'three'
+import { AnimationClip, AnimationMixer, AnimationUtils, CylinderGeometry, LoopPingPong, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, SkinnedMesh, Vector3, type Bone, type Object3D } from 'three'
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { ActorState } from '../api/types'
 import { clipLayers, poseFor, resolveClip, typesWithHands, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
@@ -34,6 +34,12 @@ const DEFAULT_HEIGHT = 1.75
 /** The ring on the floor in the user's colour (inner and outer radius, scaled with the character). */
 const RING_RADII = [0.3, 0.4] as const
 const ringGeometry = new RingGeometry(RING_RADII[0], RING_RADII[1], 40).rotateX(-Math.PI / 2)
+/**
+ * Invisible column the pointer is tested against (hover shows the character's details): unit height
+ * standing on y = 0, scaled to the character's current height. Never drawn, but still hit by rays.
+ */
+const hitGeometry = new CylinderGeometry(0.3, 0.3, 1, 8).translate(0, 0.5, 0)
+const hitMaterial = new MeshBasicMaterial({ visible: false })
 /** Typing: hands move up and down in turn (amplitude in radians, frequency in Hz). */
 const TYPING = { amplitude: 0.25, hz: 2.6 } as const
 
@@ -132,6 +138,9 @@ export class Character {
   /** The hands the typing movement turns, with their rotation as the clip left it (restored before each mixer update). */
   private hands: { bone: Bone; base: Quaternion; phase: number }[] = []
   private typing = false
+  /** What the pointer is tested against; `hovered` keeps the details shown while it is over it. */
+  readonly hitArea = new Mesh(hitGeometry, hitMaterial)
+  private hovered = false
 
   constructor(ctx: CharacterContext, plan: CharacterPlan) {
     this.ctx = ctx
@@ -145,6 +154,8 @@ export class Character {
     this.ring.scale.setScalar(plan.scale)
     this.ring.renderOrder = 1
     this.root.add(this.ring)
+    this.hitArea.userData.character = this
+    this.root.add(this.hitArea)
     this.applyColor()
     this.updateTag()
     this.updateBubble()
@@ -462,8 +473,20 @@ export class Character {
       // Only the name is always shown; the session (helper) or the owner (subagent) on hover.
       const details = kind === 'helper' && plate ? plate.tooltip.split('\n') : kind === 'subagent' ? [label] : []
       this.tag = createTag(name, details, kind === 'subagent' ? 'character-label subagent' : 'character-label')
+      this.tag.element.classList.toggle('hovered', this.hovered)
       this.root.add(this.tag)
     }
+  }
+
+  /** Main character (its details are on the desk plate) or not. */
+  get kind(): CharacterPlan['kind'] {
+    return this.plan.kind
+  }
+
+  /** Pointer over the character: its tag shows the details, as when the pointer is over the tag. */
+  setHovered(on: boolean) {
+    this.hovered = on
+    this.tag?.element.classList.toggle('hovered', on)
   }
 
   private updateBubble() {
@@ -483,6 +506,7 @@ export class Character {
     const head = posture === 'seated' ? SIT_HEIGHT + SEATED_HEAD * standing : standing
     // The main character's name is on the desk plate: its tag shows only while it is away.
     const tagVisible = !(this.plan.kind === 'main' && posture === 'seated')
+    this.hitArea.scale.set(this.plan.scale, head, this.plan.scale)
     if (this.tag) {
       this.tag.visible = tagVisible
       this.tag.position.set(0, head + LABEL_GAP + (this.plan.tagLift ?? 0), 0)

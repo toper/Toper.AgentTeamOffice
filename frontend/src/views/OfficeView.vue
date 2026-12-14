@@ -232,12 +232,13 @@ onUnmounted(() => {
 .scene :deep(.character-label.subagent .tag-name) {
   font-size: 0.62rem;
 }
-/* Only the name is shown; the rest appears while the pointer is over the tag, above everything else. */
+/* Only the name is shown; the rest appears while the pointer is over the tag or the character, above everything else. */
 .scene :deep(.tag.has-details) {
   pointer-events: auto;
   cursor: default;
 }
-.scene :deep(.tag:hover) {
+.scene :deep(.tag:hover),
+.scene :deep(.tag.hovered) {
   z-index: 100000 !important;
 }
 .scene :deep(.tag-details) {
@@ -262,13 +263,18 @@ onUnmounted(() => {
 .scene :deep(.tag-details > :first-child) {
   font-weight: 600;
 }
-.scene :deep(.tag:hover .tag-details) {
+.scene :deep(.tag:hover .tag-details),
+.scene :deep(.tag.hovered .tag-details) {
   display: block;
 }
 /* Zoomed out: subagent tags are dropped, so the people's names do not cover each other. */
 .scene :deep(.far .character-label.subagent),
 .scene :deep(.compact .character-label.subagent) {
   display: none;
+}
+.scene :deep(.far .character-label.subagent.hovered),
+.scene :deep(.compact .character-label.subagent.hovered) {
+  display: block;
 }
 .scene :deep(.bubble) {
   min-width: 1.4rem;
