@@ -33,14 +33,34 @@ export type FurnitureName = keyof typeof FURNITURE
 export const CHARACTERS = [
   'business-female-01',
   'business-female-02',
+  'business-female-03',
+  'business-female-04',
+  'female-adult-02',
+  'female-adult-04',
   'female-adult-05',
+  'female-adult-08',
+  'female-adult-09',
+  'female-adult-11',
+  'female-adult-12',
+  'female-adult-13',
   'female-adult-14',
+  'female-adult-15',
   'female-adult-17',
+  'business-male-01',
+  'business-male-02',
+  'business-male-03',
   'business-male-05',
   'business-male-06',
+  'business-male-07',
+  'male-adult-01',
   'male-adult-02',
+  'male-adult-03',
+  'male-adult-04',
   'male-adult-08',
+  'male-adult-09',
   'male-adult-12',
+  'male-adult-13',
+  'male-adult-16',
 ] as const
 
 export type CharacterName = (typeof CHARACTERS)[number]
@@ -51,32 +71,77 @@ export type CharacterBody = 'female' | 'male'
 export const CHARACTER_BODY: Record<CharacterName, CharacterBody> = {
   'business-female-01': 'female',
   'business-female-02': 'female',
+  'business-female-03': 'female',
+  'business-female-04': 'female',
+  'female-adult-02': 'female',
+  'female-adult-04': 'female',
   'female-adult-05': 'female',
+  'female-adult-08': 'female',
+  'female-adult-09': 'female',
+  'female-adult-11': 'female',
+  'female-adult-12': 'female',
+  'female-adult-13': 'female',
   'female-adult-14': 'female',
+  'female-adult-15': 'female',
   'female-adult-17': 'female',
+  'business-male-01': 'male',
+  'business-male-02': 'male',
+  'business-male-03': 'male',
   'business-male-05': 'male',
   'business-male-06': 'male',
+  'business-male-07': 'male',
+  'male-adult-01': 'male',
   'male-adult-02': 'male',
+  'male-adult-03': 'male',
+  'male-adult-04': 'male',
   'male-adult-08': 'male',
+  'male-adult-09': 'male',
   'male-adult-12': 'male',
+  'male-adult-13': 'male',
+  'male-adult-16': 'male',
 }
 
 /** Names shown in the character picker (profile, admin panel). */
 export const CHARACTER_LABELS: Record<CharacterName, string> = {
   'business-female-01': 'Ciemny garnitur',
   'business-female-02': 'Czerwony żakiet',
+  'business-female-03': 'Brązowy żakiet',
+  'business-female-04': 'Garnitur w prążki',
+  'female-adult-02': 'Kremowy sweter',
+  'female-adult-04': 'Skórzana kurtka',
   'female-adult-05': 'Różowa koszula',
+  'female-adult-08': 'Szara koszulka',
+  'female-adult-09': 'Marynarka z naszyjnikiem',
+  'female-adult-11': 'Brązowa bluzka',
+  'female-adult-12': 'Bluza z kapturem',
+  'female-adult-13': 'Szara kamizelka',
   'female-adult-14': 'Beżowa marynarka',
+  'female-adult-15': 'Fioletowa koszula',
   'female-adult-17': 'Zielona koszulka',
+  'business-male-01': 'Czerwony krawat',
+  'business-male-02': 'Granatowy garnitur',
+  'business-male-03': 'Turkusowy krawat',
   'business-male-05': 'Garnitur z krawatem',
   'business-male-06': 'Biała koszula',
+  'business-male-07': 'Krawat w paski',
+  'male-adult-01': 'Polo w paski',
   'male-adult-02': 'Beżowy sweter',
+  'male-adult-03': 'Tweedowa marynarka',
+  'male-adult-04': 'Kurtka z kapturem',
   'male-adult-08': 'Niebieska koszula',
+  'male-adult-09': 'Czarny T-shirt',
   'male-adult-12': 'Kurtka jeansowa',
+  'male-adult-13': 'Sweter w romby',
+  'male-adult-16': 'Niebieski T-shirt',
 }
 
 export function isCharacterName(id: string | null | undefined): id is CharacterName {
   return typeof id === 'string' && (CHARACTERS as readonly string[]).includes(id)
+}
+
+/** Pre-rendered picture for the picker (made by portraits.ts, see public/models/characters/README.md). */
+export function portraitUrl(name: CharacterName): string {
+  return `${MODELS_URL}/characters/portraits/${name}.webp`
 }
 
 /** New base colours by Kenney material name, e.g. `{ wood: '#ffffff' }`. */
