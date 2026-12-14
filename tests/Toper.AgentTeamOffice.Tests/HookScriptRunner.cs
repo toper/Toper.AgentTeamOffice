@@ -46,9 +46,12 @@ internal static class HookScriptRunner
 
     /// <param name="prependPath">Directory to put first on PATH (e.g. one with a fake <c>git</c>).</param>
     /// <param name="args">Arguments of the script (plugin modes: <c>enroll</c>, <c>open</c>, <c>name &lt;imie&gt;</c>).</param>
+    /// <param name="scriptDir">Directory holding a copy of the script to run instead of <c>hooks/</c>.</param>
     public static async Task<HookRun> RunAsync(string script, string stdin, IDictionary<string, string>? env = null,
-        string? workingDirectory = null, string? prependPath = null, IReadOnlyList<string>? args = null)
+        string? workingDirectory = null, string? prependPath = null, IReadOnlyList<string>? args = null,
+        string? scriptDir = null)
     {
+        var dir = scriptDir ?? HooksDir;
         var interpreter = Interpreter(script) ?? throw new InvalidOperationException($"No interpreter for {script}");
         var psi = new ProcessStartInfo(interpreter)
         {
@@ -65,7 +68,7 @@ internal static class HookScriptRunner
         if (script == Ps1)
         {
             foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File" }) psi.ArgumentList.Add(a);
-            psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.ps1"));
+            psi.ArgumentList.Add(Path.Combine(dir, "ato-hook.ps1"));
         }
         else if (prependPath is not null && OperatingSystem.IsWindows())
         {
@@ -73,12 +76,12 @@ internal static class HookScriptRunner
             // so the directory is prepended inside bash, right before the script starts.
             foreach (var a in new[] { "-c", "export PATH=\"$(cygpath -u \"$1\"):$PATH\"; exec bash \"$2\" \"${@:3}\"", "hook", prependPath })
                 psi.ArgumentList.Add(a);
-            psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.sh").Replace('\\', '/'));
+            psi.ArgumentList.Add(Path.Combine(dir, "ato-hook.sh").Replace('\\', '/'));
             prependPath = null;
         }
         else
         {
-            psi.ArgumentList.Add(Path.Combine(HooksDir, "ato-hook.sh").Replace('\\', '/'));
+            psi.ArgumentList.Add(Path.Combine(dir, "ato-hook.sh").Replace('\\', '/'));
         }
         if (args is not null) foreach (var a in args) psi.ArgumentList.Add(a);
         if (prependPath is not null)

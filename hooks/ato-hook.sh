@@ -22,7 +22,8 @@
 #   open         /biuro:otworz - asks for a one-time login link and opens it in the default browser; the link
 #                is never printed (the output reaches the model's context); prints one line of text
 #   name <name>  /biuro:imie - PUT /api/v1/me/name, stores the name, then (best effort, 3 s) updates the
-#                plugin option: claude plugin configure biuro --values-stdin; prints one or two lines of text
+#                plugin option: claude plugin configure <id> --values-stdin (id: biuro@<marketplace> when installed from
+#                a marketplace, else biuro); prints one or two lines of text
 # Configuration: JSON {"url": "https://...", "enrollCode": "..."} from $ATO_PLUGIN_CONFIG, by default
 # <script dir>/../config.json; missing or unreadable = exit 0 without output.
 # Files in CLAUDE_PLUGIN_DATA (mode 600, the dir 700): klucz (the key, one line), imie (the registered name).
@@ -388,13 +389,34 @@ plugin_open() {
   fi
 }
 
-# Best effort: claude plugin configure biuro --values-stdin, given at most 3 s (watchdog as in read_branch).
+# "<plugin>@<marketplace>" when the script runs from an installed copy
+# (<...>/plugins/cache/<marketplace>/<plugin>/<version>/scripts): newer Claude Code wants the full id.
+# Anywhere else (a repository checkout) the plain name "biuro".
+plugin_id() {
+  local dir version plugin market cache p m
+  dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd) || { printf 'biuro'; return 0; }
+  version=${dir%/*}
+  plugin=${version%/*}
+  market=${plugin%/*}
+  cache=${market%/*}
+  p=${plugin##*/}
+  m=${market##*/}
+  if [ "${cache##*/}" = cache ] && [ "$(basename "${cache%/*}")" = plugins ] && [ -n "$p" ] && [ -n "$m" ]; then
+    case "$p$m" in
+      *[!A-Za-z0-9._-]*) ;;
+      *) printf '%s@%s' "$p" "$m"; return 0 ;;
+    esac
+  fi
+  printf 'biuro'
+}
+
+# Best effort: claude plugin configure <id> --values-stdin, given at most 3 s (watchdog as in read_branch).
 configure_plugin() {
   local values pid watchdog rc
   command -v claude >/dev/null 2>&1 || return 1
   values=$(mktemp) || return 1
   json_object display_name "$1" >"$values" || { rm -f "$values"; return 1; }
-  claude plugin configure biuro --values-stdin <"$values" >/dev/null 2>&1 &
+  claude plugin configure "$(plugin_id)" --values-stdin <"$values" >/dev/null 2>&1 &
   pid=$!
   ( trap 'kill "$nap" 2>/dev/null' TERM; sleep 3 & nap=$!; wait "$nap" && kill -9 "$pid" ) >/dev/null 2>&1 </dev/null &
   watchdog=$!

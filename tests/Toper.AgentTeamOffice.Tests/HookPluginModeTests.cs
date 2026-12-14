@@ -618,6 +618,39 @@ public class HookPluginModeTests
             File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
     }
 
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh, UnixOnly = true)]
+    public async Task Name_command_configures_plugin_by_full_id_when_installed_from_marketplace(string script)
+    {
+        var code = NewCode();
+        var (app, address) = StartServer(code);
+        using var _ = app;
+        using var plugin = new Plugin(address, code);
+        SystemMessage(await EnrollAsync(script, plugin, "Stare"));
+        // The layout Claude Code installs a plugin into: <...>/plugins/cache/<marketplace>/<plugin>/<version>/scripts.
+        var root = Directory.CreateTempSubdirectory("ato-installed-");
+        var fake = Directory.CreateTempSubdirectory("ato-fake-claude-");
+        try
+        {
+            var scripts = Directory.CreateDirectory(Path.Combine(root.FullName, "plugins", "cache", "pirios-plugins", "biuro", "1.0.0", "scripts"));
+            var file = script == Ps1 ? "ato-hook.ps1" : "ato-hook.sh";
+            File.Copy(Path.Combine(HooksDir, file), Path.Combine(scripts.FullName, file));
+            WriteFakeClaude(fake.FullName, script, exitCode: 0);
+
+            var renamed = await RunAsync(script, "", plugin.Env(), prependPath: fake.FullName, args: ["name", "Nowe Imię"],
+                scriptDir: scripts.FullName);
+
+            Assert.Equal(["Zmieniono imię w biurze na Nowe Imię"], Lines(renamed));
+            Assert.Contains("plugin configure biuro@pirios-plugins --values-stdin", File.ReadAllText(Path.Combine(fake.FullName, "args.txt")));
+        }
+        finally
+        {
+            try { root.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            try { fake.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
     /// <summary>A fake <c>claude</c> that records its arguments and stdin; returns the stdin file path.</summary>
     private static string WriteFakeClaude(string dir, string script, int exitCode)
     {

@@ -21,7 +21,8 @@
 #   open         /biuro:otworz - asks for a one-time login link and opens it in the default browser; the link
 #                is never printed (the output reaches the model's context); prints one line of text
 #   name <name>  /biuro:imie - PUT /api/v1/me/name, stores the name, then (best effort, 3 s) updates the
-#                plugin option: claude plugin configure biuro --values-stdin; prints one or two lines of text
+#                plugin option: claude plugin configure <id> --values-stdin (id: biuro@<marketplace> when installed from
+#                a marketplace, else biuro); prints one or two lines of text
 # Configuration: JSON {"url": "https://...", "enrollCode": "..."} from $env:ATO_PLUGIN_CONFIG, by default
 # <script dir>/../config.json; missing or unreadable = exit 0 without output.
 # Files in CLAUDE_PLUGIN_DATA: klucz (the key, one line), imie (the registered name, UTF-8 without BOM);
@@ -342,14 +343,31 @@ function Open-Office {
     }
 }
 
+function Get-PluginId {
+    # "<plugin>@<marketplace>" when the script runs from an installed copy
+    # (<...>/plugins/cache/<marketplace>/<plugin>/<version>/scripts): newer Claude Code wants the full id.
+    # Anywhere else (a repository checkout) the plain name "biuro".
+    try {
+        $version = [IO.Directory]::GetParent($ScriptDir)
+        $plugin = $version.Parent
+        $market = $plugin.Parent
+        $cache = $market.Parent
+        if ($null -ne $cache -and $cache.Name -eq 'cache' -and $null -ne $cache.Parent -and $cache.Parent.Name -eq 'plugins' -and
+            $plugin.Name -match '^[A-Za-z0-9._-]+$' -and $market.Name -match '^[A-Za-z0-9._-]+$') {
+            return $plugin.Name + '@' + $market.Name
+        }
+    } catch { }
+    return 'biuro'
+}
+
 function Set-PluginDisplayName([string]$name) {
-    # Best effort: claude plugin configure biuro --values-stdin, given at most 3 s; $true on exit code 0.
+    # Best effort: claude plugin configure <id> --values-stdin, given at most 3 s; $true on exit code 0.
     $p = $null
     try {
         $claude = @(Get-Command claude -CommandType Application -ErrorAction Stop)[0].Path
         $psi = New-Object System.Diagnostics.ProcessStartInfo
         $psi.FileName = $claude
-        $psi.Arguments = 'plugin configure biuro --values-stdin'
+        $psi.Arguments = 'plugin configure ' + (Get-PluginId) + ' --values-stdin'
         $psi.UseShellExecute = $false
         $psi.CreateNoWindow = $true
         $psi.RedirectStandardInput = $true
