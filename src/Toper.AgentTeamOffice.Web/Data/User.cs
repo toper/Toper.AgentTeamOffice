@@ -8,6 +8,8 @@ public class User
     public string PasswordHash { get; set; } = "";
     public string Color { get; set; } = "#2C7BE5";
     public int? Desk { get; set; }
+    /// <summary>Chosen office character (model id, e.g. "anna"); null = picked from the user id.</summary>
+    public string? Character { get; set; }
     public bool IsAdmin { get; set; }
     public bool IsActive { get; set; } = true;
     /// <summary>Created by plugin enrollment: generated login, no password hash, never an admin.</summary>

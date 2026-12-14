@@ -18,6 +18,7 @@ public static partial class AdminEndpoints
     public sealed record CreateUserRequest(string? Login, string? DisplayName, string? Password, string? Color, int? Desk, bool IsAdmin);
     public sealed record UpdateUserRequest(string? DisplayName, string? Color, int? Desk, bool IsAdmin, bool IsActive);
     public sealed record ResetPasswordRequest(string? Password);
+    public sealed record CharacterRequest(string? Character);
 
     [GeneratedRegex("^#[0-9A-Fa-f]{6}$")]
     private static partial Regex ColorPattern();
@@ -49,7 +50,7 @@ public static partial class AdminEndpoints
                 .OrderBy(u => u.Id)
                 .Select(u => new
                 {
-                    u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsActive, u.IsPluginAccount,
+                    u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.Character, u.IsAdmin, u.IsActive, u.IsPluginAccount,
                     KeyCount = db.ApiKeys.Count(k => k.UserId == u.Id && k.RevokedAt == null),
                 })
                 .ToListAsync();
@@ -154,6 +155,10 @@ public static partial class AdminEndpoints
                 return Results.NoContent();
             });
         });
+
+        group.MapPut("/users/{id:int}/character", (int id, CharacterRequest body, AppDbContext db,
+            UserDirectory directory, IOfficeSink sink, PluginAccountService accounts) =>
+            Characters.SetAsync(db, directory, sink, accounts, id, body.Character));
 
         group.MapPost("/users/{id:int}/reset-password", async (int id, ResetPasswordRequest body, AppDbContext db, IPasswordHasher<User> hasher) =>
         {

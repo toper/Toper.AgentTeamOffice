@@ -27,7 +27,7 @@ public sealed class UserDirectory(IServiceScopeFactory scopes)
             var users = await db.Users.AsNoTracking()
                 .Where(u => u.IsActive && u.Desk != null)
                 .OrderBy(u => u.Id)
-                .Select(u => new UserView(u.Id, u.DisplayName, u.Color, u.Desk))
+                .Select(u => new UserView(u.Id, u.DisplayName, u.Color, u.Desk, u.Character))
                 .ToListAsync();
             _snapshot = new Snapshot(users, users.Select(u => u.Id).ToHashSet());
         }

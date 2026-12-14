@@ -29,6 +29,8 @@ export interface UserView {
   displayName: string
   color: string
   desk: number | null
+  /** Chosen character model id; null/absent = picked from the id (scene/characterPlan.ts modelFor). */
+  character?: string | null
 }
 
 /** One chat message (Office/ChatLog.cs). `guest`: written from the shared view-only account. */
@@ -76,6 +78,8 @@ export interface Me {
   displayName: string
   color: string
   desk: number | null
+  /** Chosen character model id, null = default (picked from the id). */
+  character: string | null
   isAdmin: boolean
   /** Account created by the plugin: no password, keys come from the plugin. */
   isPluginAccount: boolean
@@ -117,6 +121,8 @@ export interface AdminUser {
   displayName: string
   color: string
   desk: number | null
+  /** Chosen character model id, null = default. */
+  character: string | null
   isAdmin: boolean
   isActive: boolean
   keyCount: number
