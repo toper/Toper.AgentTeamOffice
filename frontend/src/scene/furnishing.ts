@@ -156,6 +156,10 @@ export function monitorScreens(desk: Group): Mesh[] {
   return screens
 }
 
+/** Small desk plants, used in turn, enlarged a little so they read at the office zoom. */
+const DESK_PLANTS = ['plantSmall1', 'plantSmall', 'plantSmall3'] as const
+const DESK_PLANT_SCALE = 1.6
+
 /** White desk with two monitors, keyboard, mouse and a black office chair. */
 export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   const { furniture } = assets
@@ -177,6 +181,13 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
   // Keyboard and mouse near the front edge, within reach of the seated person.
   group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.3], top))
   group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * 0.3], top))
+  // A small plant on every other desk, in the front corner away from the mouse; three kinds in turn.
+  if (slot.index % 2 === 1) {
+    const kind = DESK_PLANTS[Math.floor(slot.index / 2) % DESK_PLANTS.length]
+    const plant = at(assets.instance(kind), [-0.6, deskDepth * 0.3], top)
+    plant.scale.multiplyScalar(DESK_PLANT_SCALE)
+    group.add(plant)
+  }
   // The group is rotated into the desk frame, so the seat goes in local coordinates: straight
   // behind the desk (+z), at the seat's distance.
   const seatDistance = Math.hypot(slot.seat[0] - slot.position[0], slot.seat[1] - slot.position[1])
@@ -293,12 +304,14 @@ export function buildKitchen(assets: OfficeAssets, { kitchen }: OfficeLayout): G
   return group
 }
 
-/** Door and a few plants in free corners. */
+/** Door and the potted floor plants. */
 export function buildDecor(assets: OfficeAssets, layout: OfficeLayout): Group {
-  const { width, depth } = layout.room
   const group = new Group()
   group.add(at(assets.instance('door', DOOR), layout.door))
-  group.add(at(assets.instance('plant'), [-width / 2 + 0.5, -depth / 2 + 0.5]))
-  group.add(at(assets.instance('plant'), [width / 2 - 0.5, -depth / 2 + 0.5]))
+  layout.plants.forEach((spot, i) => {
+    const plant = at(assets.instance('plant'), spot)
+    plant.rotation.y = (i * 2.4) % (2 * Math.PI) // not all leaves the same way
+    group.add(plant)
+  })
   return group
 }

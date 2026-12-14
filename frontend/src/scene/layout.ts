@@ -63,6 +63,8 @@ export interface OfficeLayout {
   cabinets: CabinetRow[]
   door: Point
   kitchen: KitchenArea
+  /** Potted floor plants: room corners, both ends of each island, along the walls, by the door and the coffee. */
+  plants: Point[]
 }
 
 /** Up to this many desks stand in two islands; more get a third (keeps the room from getting too deep). */
@@ -124,6 +126,14 @@ const SIDE_SHELF_WIDTH = 3.2
 /** Bookcase centre distance from the wall. */
 const SHELF_INSET = 0.3
 const KITCHEN_WIDTH = 3.4
+/** Floor plant centre distance from a wall. */
+const PLANT_INSET = 0.4
+/** Footprint of a potted floor plant (Kenney pottedPlant at scene scale is ~0.5 across). */
+export const PLANT_RADIUS = 0.3
+/** An island's end plants stand on its centre line (the join of the desks), this far inside its strip. */
+const ISLAND_PLANT_INSET = 0.25
+/** Spacing of the plants along the right wall (the one without windows or bookcases). */
+const WALL_PLANT_PITCH = 4
 
 // Offsets in the desk's frame: +z is behind the seated person, away from the desk and its partner.
 const SEAT: Point = [0, SEAT_DISTANCE]
@@ -243,12 +253,34 @@ export function computeLayout(deskCount: number): OfficeLayout {
     counter: [round(right - 0.4), round(front - 2)],
   }
 
+  // Floor plants stand where nobody walks or stands: the back corners, the island ends on the line where
+  // the desks meet (people sit and stand on the outer sides), the gaps between the bookcase runs under the
+  // windows, along the bare right wall, beside the door and in the corner behind the coffee table.
+  const left = -width / 2
+  const islandEnd = islandStart + islandLength
+  const plants: Point[] = [
+    [round(left + PLANT_INSET), round(back + PLANT_INSET)],
+    [round(right - PLANT_INSET), round(back + PLANT_INSET)],
+  ]
+  for (let island = 0; island < islands; island++) {
+    const centre = round((island - (islands - 1) / 2) * (2 * ISLAND_HALF + WALKWAY))
+    plants.push([centre, round(islandStart + ISLAND_PLANT_INSET)], [centre, round(islandEnd - ISLAND_PLANT_INSET)])
+  }
+  // Between two runs of low bookcases only when the gap leaves room for the pot.
+  if (islandLength / sideRuns - SIDE_SHELF_WIDTH >= 2 * PLANT_RADIUS + 0.1)
+    for (let i = 1; i < sideRuns; i++) plants.push([round(left + PLANT_INSET), round(islandStart + (i * islandLength) / sideRuns)])
+  const wallPlants = Math.max(1, Math.floor(islandLength / WALL_PLANT_PITCH))
+  for (let i = 0; i < wallPlants; i++)
+    plants.push([round(right - PLANT_INSET), round(islandStart + ((i + 0.5) * islandLength) / wallPlants)])
+  plants.push([round(left + PLANT_INSET), round(front - PLANT_INSET)], [round(right - PLANT_INSET), round(front - PLANT_INSET)])
+
   return {
     room: { width: round(width), depth: round(depth) },
     desks,
     shelves,
     cabinets,
-    door: [round(-width / 2 + 1.2), round(front)],
+    door: [round(left + 1.2), round(front)],
     kitchen,
+    plants,
   }
 }

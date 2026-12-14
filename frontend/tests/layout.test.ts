@@ -8,6 +8,7 @@ import {
   DESK_DEPTH,
   DESK_PITCH,
   MIN_SPOT_DISTANCE,
+  PLANT_RADIUS,
   type DeskSlot,
   type Point,
   type ShelfSlot,
@@ -283,5 +284,36 @@ describe('computeLayout', () => {
     ]
 
     for (const p of points) expect(inside(p)).toBe(true)
+  })
+
+  it('plants_stand_in_the_room_clear_of_people_desks_shelves_door_and_kitchen', () => {
+    for (let n = 1; n <= 20; n++) {
+      const l = computeLayout(n)
+      const { width, depth } = l.room
+      expect(l.plants.length).toBeGreaterThanOrEqual(4 + 2 * (n > 16 ? 3 : 2))
+      const spots: Point[] = [
+        ...l.desks.flatMap(d => [d.seat, d.sitPosition, d.overflowBadgeSpot, ...d.helperSpots.map(s => s.position), ...d.subagentSpots.map(s => s.position)]),
+        ...l.shelves.flatMap(s => s.standSpots),
+        ...l.kitchen.chairs,
+        l.kitchen.table,
+        l.kitchen.counter,
+      ]
+      for (const p of l.plants) {
+        expect(Math.abs(p[0])).toBeLessThanOrEqual(width / 2 - PLANT_RADIUS)
+        expect(Math.abs(p[1])).toBeLessThanOrEqual(depth / 2 - PLANT_RADIUS)
+        for (const s of spots) expect(dist(p, s)).toBeGreaterThanOrEqual(2 * PLANT_RADIUS)
+        expect(dist(p, l.door)).toBeGreaterThanOrEqual(0.75)
+        for (const d of l.desks)
+          expect(Math.abs(ahead(d, p)) < DESK_DEPTH / 2 + PLANT_RADIUS && Math.abs(side(d, p)) < DESK_HALF_WIDTH + PLANT_RADIUS).toBe(false)
+        for (const s of l.shelves) {
+          const [fx, fz] = forward(s.facing)
+          const along = (p[0] - s.position[0]) * fz - (p[1] - s.position[1]) * fx
+          const fwd = (p[0] - s.position[0]) * fx + (p[1] - s.position[1]) * fz
+          expect(Math.abs(along) < s.width / 2 + PLANT_RADIUS && Math.abs(fwd) < 0.3 + PLANT_RADIUS).toBe(false)
+        }
+      }
+      for (const [i, a] of l.plants.entries())
+        for (const b of l.plants.slice(i + 1)) expect(dist(a, b)).toBeGreaterThanOrEqual(2 * PLANT_RADIUS)
+    }
   })
 })
