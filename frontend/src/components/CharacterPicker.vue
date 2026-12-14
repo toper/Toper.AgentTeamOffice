@@ -1,30 +1,16 @@
 <script setup lang="ts">
-import { onMounted, reactive } from 'vue'
-import { CHARACTER_LABELS, CHARACTERS, isCharacterName, type CharacterName } from '../scene/assets'
+import { reactive } from 'vue'
+import { CHARACTER_LABELS, CHARACTERS, isCharacterName, portraitUrl, type CharacterName } from '../scene/assets'
 
 /**
- * Grid of the office characters with their pictures. `modelValue` is the chosen id (null = default,
- * which is `defaultId`, picked from the user id). Emits `choose` with the new id, or null for the default.
+ * Grid of the office characters with their pictures. `modelValue` is the chosen id (null = the default,
+ * `defaultId`). Emits `choose` with the new id, or null for the default.
  */
 const props = defineProps<{ modelValue: string | null; defaultId: CharacterName; disabled?: boolean }>()
 const emit = defineEmits<{ choose: [id: string | null] }>()
 
-const pictures = reactive<Partial<Record<CharacterName, string>>>({})
-
-onMounted(async () => {
-  try {
-    // Loaded lazily: three.js stays out of the profile bundle until the picker shows.
-    const { portrait } = await import('../scene/portraits')
-    for (const name of CHARACTERS) {
-      portrait(name).then(
-        url => (pictures[name] = url),
-        () => {}, // No picture (no WebGL): the name alone is shown.
-      )
-    }
-  } catch {
-    // Pictures are optional.
-  }
-})
+// Pictures are small pre-rendered files; one that fails to load leaves the name alone.
+const missing = reactive(new Set<CharacterName>())
 
 // An id this client does not know shows the default model in the scene, so the default is marked here too.
 const isChosen = (name: CharacterName) => (isCharacterName(props.modelValue) ? props.modelValue : props.defaultId) === name
@@ -43,7 +29,15 @@ const isChosen = (name: CharacterName) => (isCharacterName(props.modelValue) ? p
       :disabled="disabled"
       @click="emit('choose', name)"
     >
-      <img v-if="pictures[name]" :src="pictures[name]" alt="" width="80" height="100" />
+      <img
+        v-if="!missing.has(name)"
+        :src="portraitUrl(name)"
+        alt=""
+        width="80"
+        height="100"
+        loading="lazy"
+        @error="missing.add(name)"
+      />
       <span v-else class="placeholder" aria-hidden="true"></span>
       <span class="label">{{ CHARACTER_LABELS[name] }}</span>
       <span v-if="name === defaultId" class="hint">domyślna</span>

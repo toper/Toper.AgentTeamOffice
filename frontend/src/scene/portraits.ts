@@ -13,8 +13,9 @@ import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 import { loadCharacter, type CharacterName } from './assets'
 
 /**
- * Small pictures of the characters for the picker (profile, admin panel): each model is loaded, put in
- * its idle pose and rendered once into a data URL by one shared offscreen renderer, then cached.
+ * Renders the picker pictures (public/models/characters/portraits/*.webp). The app does not import this:
+ * the files are made once, after adding a character, as described in public/models/characters/README.md.
+ * Each model is loaded, put in its idle pose and rendered into a data URL by one shared offscreen renderer.
  */
 const cache = new Map<CharacterName, Promise<string>>()
 let renderer: WebGLRenderer | undefined
