@@ -36,9 +36,9 @@ async function render(name: CharacterName): Promise<string> {
   const model = cloneSkinned(template.root)
   const scene = new Scene()
   scene.add(model)
-  scene.add(new AmbientLight(0xffffff, 1.6))
-  const sun = new DirectionalLight(0xffffff, 2.2)
-  sun.position.set(2, 4, 5)
+  scene.add(new AmbientLight(0xffffff, 2))
+  const sun = new DirectionalLight(0xffffff, 2.6)
+  sun.position.set(1.5, 3, 5)
   scene.add(sun)
 
   const idle = template.animations.find(c => c.name === 'idle') ?? template.animations[0]
@@ -52,11 +52,12 @@ async function render(name: CharacterName): Promise<string> {
   const size = box.getSize(new Vector3())
   const centre = box.getCenter(new Vector3())
 
-  // Front three-quarter view, the whole figure in frame.
+  // Head and shoulders down to the waist, seen slightly from the side, so the face is recognisable.
   const camera = new PerspectiveCamera(30, WIDTH / HEIGHT, 0.01, 100)
-  const distance = (size.y * 1.15) / (2 * Math.tan((camera.fov * Math.PI) / 360))
-  camera.position.set(centre.x + distance * 0.35, centre.y + size.y * 0.08, centre.z + distance)
-  camera.lookAt(centre)
+  const focus = new Vector3(centre.x, box.min.y + size.y * 0.8, centre.z)
+  const distance = (size.y * 0.42) / (2 * Math.tan((camera.fov * Math.PI) / 360))
+  camera.position.set(focus.x + distance * 0.3, focus.y + size.y * 0.03, focus.z + distance)
+  camera.lookAt(focus)
 
   const r = getRenderer()
   r.setClearColor(0x000000, 0)

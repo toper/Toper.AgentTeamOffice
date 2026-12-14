@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS } from '../src/scene/assets'
-import { defaultModelFor, lighten, modelFor, planCharacters, SUBAGENT_SCALE, subagentModelFor, syncArrivals, taskPlate } from '../src/scene/characterPlan'
+import { DEFAULT_CHARACTER, lighten, modelFor, planCharacters, SUBAGENT_SCALE, subagentModelFor, syncArrivals, taskPlate } from '../src/scene/characterPlan'
 import { CHARACTER_SCALE, computeLayout } from '../src/scene/layout'
 import { session, subagent, user } from './fixtures'
 
@@ -141,9 +141,9 @@ describe('planCharacters', () => {
     )
 
     expect(new Set(plan.characters.map(c => c.color))).toEqual(new Set(['#2c7be5']))
-    expect(byKind(plan, 'main')[0].model).toBe(modelFor(1))
-    expect(byKind(plan, 'helper')[0].model).toBe(modelFor(1))
-    expect(byKind(plan, 'subagent')[0].model).toBe(subagentModelFor(1, 'x'))
+    expect(byKind(plan, 'main')[0].model).toBe(modelFor())
+    expect(byKind(plan, 'helper')[0].model).toBe(modelFor())
+    expect(byKind(plan, 'subagent')[0].model).toBe(subagentModelFor('x'))
   })
 
   it('a_third_session_of_the_same_user_gets_no_character', () => {
@@ -209,17 +209,15 @@ describe('colours_and_models', () => {
   })
 
   it('subagent_model_is_deterministic_and_never_the_owners', () => {
-    for (const userId of [1, 2, 3, 4, 5, 6, 7, 8])
-      for (const key of ['a', 'b', 'agent-123', '2:s:x'])
-        expect(subagentModelFor(userId, key)).not.toBe(modelFor(userId))
-    expect(subagentModelFor(3, 'k')).toBe(subagentModelFor(3, 'k'))
-    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f'].map(k => subagentModelFor(1, k))).size).toBeGreaterThan(1)
+    for (const key of ['a', 'b', 'agent-123', '2:s:x']) expect(subagentModelFor(key)).not.toBe(modelFor())
+    expect(subagentModelFor('k')).toBe(subagentModelFor('k'))
+    expect(new Set(['a', 'b', 'c', 'd', 'e', 'f'].map(k => subagentModelFor(k))).size).toBeGreaterThan(1)
   })
 
-  it('model_is_deterministic_per_user', () => {
-    expect(modelFor(7)).toBe(modelFor(7))
-    expect(CHARACTERS).toContain(modelFor(7))
-    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(id => modelFor(id))).size).toBeGreaterThan(3)
+  it('without_a_choice_everyone_gets_the_default_model', () => {
+    expect(modelFor()).toBe(DEFAULT_CHARACTER)
+    expect(DEFAULT_CHARACTER).toBe('business-male-06')
+    expect(CHARACTERS).toContain(DEFAULT_CHARACTER)
   })
 })
 
@@ -239,16 +237,16 @@ describe('syncArrivals', () => {
 
 describe('chosen character', () => {
   it('uses_the_chosen_model_when_known', () => {
-    expect(modelFor(7, 'male-b')).toBe('male-b')
-    expect(modelFor(7, null)).toBe(defaultModelFor(7))
-    expect(modelFor(7, undefined)).toBe(defaultModelFor(7))
+    expect(modelFor('male-adult-08')).toBe('male-adult-08')
+    expect(modelFor(null)).toBe(DEFAULT_CHARACTER)
+    expect(modelFor(undefined)).toBe(DEFAULT_CHARACTER)
   })
 
   it('falls_back_to_the_default_for_an_unknown_id', () => {
-    expect(modelFor(7, 'no-such-model')).toBe(defaultModelFor(7))
+    expect(modelFor('no-such-model')).toBe(DEFAULT_CHARACTER)
   })
 
   it('subagents_differ_from_the_chosen_model', () => {
-    for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) expect(subagentModelFor(7, key, 'female-c')).not.toBe('female-c')
+    for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) expect(subagentModelFor(key, 'female-adult-14')).not.toBe('female-adult-14')
   })
 })
