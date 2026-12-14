@@ -22,7 +22,10 @@ export interface CharacterPlan {
   /** Session key (main, helper) or subagent key. */
   id: string
   kind: 'main' | 'helper' | 'subagent'
+  /** Full description (used as the hover details of subagents). */
   label: string
+  /** Short text always shown over the character: the person's name, or the agent type of a subagent. */
+  name: string
   state: ActorState
   /** Where the character belongs: on the chair (main), beside it (helper) or on the arc (subagent). */
   home: Point
@@ -160,6 +163,7 @@ export function planCharacters(
       id: main.key,
       kind: 'main',
       label: user.displayName,
+      name: user.displayName,
       state: main.state,
       home: slot.sitPosition,
       facing: slot.facing,
@@ -181,6 +185,7 @@ export function planCharacters(
       id: s.key,
       kind: 'helper',
       label,
+      name: user.displayName,
       state: s.state,
       home: spot.position,
       facing: spot.facing,
@@ -209,6 +214,7 @@ export function planCharacters(
       id: a.key,
       kind: 'subagent',
       label: `${user.displayName} · ${a.agentType ?? 'agent'}`,
+      name: a.agentType ?? 'agent',
       state: a.state,
       home: spot.position,
       facing: spot.facing,

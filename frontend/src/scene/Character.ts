@@ -4,7 +4,7 @@ import type { ActorState } from '../api/types'
 import { clipLayers, poseFor, resolveClip, typesWithHands, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
 import type { CharacterName, CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
-import { createLabel, createPlate } from './labels'
+import { createLabel, createTag } from './labels'
 import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
 import { planRoute, type ShelfSpots } from './paths'
 import { StateSmoother } from './stateSmoother'
@@ -453,16 +453,15 @@ export class Character {
   // --- labels -----------------------------------------------------------------------------------
 
   private updateTag() {
-    const { kind, label, plate } = this.plan
-    const key = JSON.stringify([kind, label, plate])
+    const { kind, name, label, plate } = this.plan
+    const key = JSON.stringify([kind, name, label, plate])
     if (key !== this.tagKey) {
       this.tagKey = key
       this.tag?.removeFromParent()
       this.tag?.element.remove()
-      this.tag =
-        kind === 'helper' && plate
-          ? createPlate(plate.line1, plate.line2, plate.tooltip, 'helper-plate')
-          : createLabel(label, kind === 'subagent' ? 'character-label subagent' : 'character-label')
+      // Only the name is always shown; the session (helper) or the owner (subagent) on hover.
+      const details = kind === 'helper' && plate ? plate.tooltip.split('\n') : kind === 'subagent' ? [label] : []
+      this.tag = createTag(name, details, kind === 'subagent' ? 'character-label subagent' : 'character-label')
       this.root.add(this.tag)
     }
   }

@@ -17,7 +17,7 @@ import { loadAssets, type OfficeAssets } from './assets'
 import { Character, type CharacterContext } from './Character'
 import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
 import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildLogo, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
-import { createLabel, createPlate } from './labels'
+import { createLabel, createTag } from './labels'
 import type { OfficeLayout } from './layout'
 import { ShelfSpots } from './paths'
 
@@ -53,11 +53,11 @@ export interface OfficeInput {
 interface DeskObjects {
   group: Group
   plate?: CSS2DObject
-  /** Name + colour the plate shows, to skip no-op updates. */
+  /** Name, colour and details the plate shows, to skip no-op updates. */
   plateKey?: string
-  /** Task plate of the main session above the desk. */
-  task?: CSS2DObject
-  taskKey?: string
+  /** Who owns the desk, and what their main session works on (the plate's hover details). */
+  owner: UserView | null
+  task: TaskPlate | null
   /** "+N" for subagents beyond the visible ones. */
   badge?: CSS2DObject
   badgeCount: number
@@ -194,7 +194,7 @@ export class OfficeScene {
   setDeskOwners(owners: ReadonlyMap<number, UserView>) {
     this.owners.clear()
     for (const [index, user] of owners) this.owners.set(index, user)
-    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null)
+    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null, desk.task)
     this.syncCharacters()
   }
 
@@ -239,11 +239,11 @@ export class OfficeScene {
     if (!assets) return
     for (const slot of layout.desks) {
       const group = buildDesk(assets, slot)
-      const desk: DeskObjects = { group, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
+      const desk: DeskObjects = { group, owner: null, task: null, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
       for (const screen of desk.screens) screen.material = this.screenOff
       this.roomGroup.add(desk.group)
       this.desks.set(slot.index, desk)
-      this.updatePlate(desk, this.owners.get(slot.index) ?? null)
+      this.updatePlate(desk, this.owners.get(slot.index) ?? null, null)
     }
     this.roomGroup.add(
       buildLibrary(assets, layout),
@@ -291,7 +291,7 @@ export class OfficeScene {
       desk.memory = plan?.memory
       desk.mainId = plan?.memory.main
       for (const c of plan?.characters ?? []) plans.set(c.id, c)
-      this.updateTaskPlate(desk, plan?.task ?? null)
+      this.updatePlate(desk, desk.owner, plan?.task ?? null)
       this.updateBadge(desk, slot.overflowBadgeSpot, plan?.overflow ?? 0)
     }
 
@@ -325,20 +325,6 @@ export class OfficeScene {
     this.invalidate()
   }
 
-  private updateTaskPlate(desk: DeskObjects, task: TaskPlate | null) {
-    const key = task ? JSON.stringify(task) : undefined
-    if (key === desk.taskKey) return
-    desk.taskKey = key
-    desk.task?.removeFromParent()
-    desk.task?.element.remove()
-    desk.task = undefined
-    if (!task || !this.assets) return
-    // Anchored where the name plate is and drawn just below it (CSS), clear of the people.
-    desk.task = createPlate(task.line1, task.line2, task.tooltip, 'task-plate', 'task-anchor')
-    desk.task.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
-    desk.group.add(desk.task)
-  }
-
   private updateBadge(desk: DeskObjects, [x, z]: [number, number], count: number) {
     if (count === desk.badgeCount) return
     desk.badgeCount = count
@@ -363,16 +349,20 @@ export class OfficeScene {
     }
   }
 
-  private updatePlate(desk: DeskObjects, user: UserView | null) {
-    const key = user ? `${user.displayName}\u0000${user.color}` : undefined
+  /** Name plate on the desk; what the main session works on shows only while the pointer is over it. */
+  private updatePlate(desk: DeskObjects, user: UserView | null, task: TaskPlate | null) {
+    desk.owner = user
+    desk.task = task
+    const details = task ? task.tooltip.split('\n') : []
+    const key = user ? JSON.stringify([user.displayName, user.color, details]) : undefined
     if (key === desk.plateKey) return
     desk.plate?.removeFromParent()
     desk.plate?.element.remove()
     desk.plate = undefined
     desk.plateKey = key
     if (!user || !this.assets) return
-    const plate = createLabel(user.displayName, 'desk-plate')
-    plate.element.style.backgroundColor = user.color
+    const plate = createTag(user.displayName, details, 'desk-plate')
+    plate.element.querySelector<HTMLElement>('.tag-name')!.style.backgroundColor = user.color
     // On the front edge of the desk, on the seated person's side.
     plate.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
     desk.group.add(plate)
