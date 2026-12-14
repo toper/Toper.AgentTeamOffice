@@ -32,7 +32,8 @@
 
 Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
 
-- 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma. Nad postaciami widać tylko imiona (u subagentów: typ agenta); folder, gałąź i tytuł sesji pokazują się po najechaniu myszką na wizytówkę albo na samą postać.
+- 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma.
+- 🏗️ **Biuro rośnie razem z zespołem:** na starcie ma 4 pary biurek, a gdy wszystkie są zajęte, kolejna osoba dostaje biurko w nowej parze i biuro dobudowuje się u wszystkich na żywo. Nad postaciami widać tylko imiona (u subagentów: typ agenta); folder, gałąź i tytuł sesji pokazują się po najechaniu myszką na wizytówkę albo na samą postać.
 - 🧑‍💻 **Realistyczna postać na krążku w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów i czyta, myśli, czeka na zgodę z podniesioną ręką albo odpoczywa rozsiadła na krześle.
 - 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 30 (15 kobiet, 15 mężczyzn, stroje biurowe i codzienne); admin może ją zmienić w panelu. Zmianę od razu widać u wszystkich. Kto nie wybrał, ma postać domyślną (mężczyzna w białej koszuli).
 - 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** (nad głową typ, np. „Explore”, a po najechaniu „Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
@@ -165,7 +166,6 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
    | `ATO_KNOWN_PROXIES` | adresy IP lub sieci CIDR reverse proxy, po przecinku (patrz niżej) | puste (tylko loopback) |
    | `ATO_HOST_PORT` | port hosta, na który mapowany jest port 8080 kontenera | `8086` |
    | `ATO_IMAGE` | nazwa i tag obrazu (pozwala przypiąć wersję zbudowaną na hoście) | `agent-team-office:latest` |
-   | `ATO_DESK_COUNT` | liczba biurek w biurze | `12` |
    | `ATO_ACTIVE_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń pracująca postać przechodzi w spoczynek | `10` |
    | `ATO_IDLE_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń sesja w spoczynku znika z biura | `30` |
    | `ATO_SUBAGENT_TIMEOUT_MINUTES` | po tylu minutach bez zdarzeń subagent znika z biura | `10` |
@@ -177,7 +177,7 @@ Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na
 
    Liczby muszą być większe od zera: zero lub liczba ujemna oznacza wartość domyślną (z ostrzeżeniem w logu). Hasło `ATO_ADMIN_PASSWORD` jest sprawdzane tylko przy zakładaniu pierwszego admina: za krótkie zatrzymuje start z czytelnym błędem, a przy istniejącej bazie nie ma znaczenia.
 
-   **Ryzyko samorejestracji (`ATO_ENROLL_CODE`).** Konto z pluginu rozpoznawane jest wyłącznie po imieniu (bez rozróżniania wielkości liter i nadmiarowych spacji), więc dwie osoby o tym samym imieniu trafią na jedno konto. Każdy, kto zna kod zespołu, może podać imię istniejącego konta z pluginu i dostać do niego klucz (konta z hasłem i admini są nieosiągalni: takie imię daje 409). Unieważnienie klucza konta z pluginu tylko wymusza ponowną rejestrację – plugin sam dostanie nowy klucz. Żeby odciąć osobę, zablokuj jej konto (odznacz „Aktywny” w panelu admina). Nowe konto dostaje najniższe wolne biurko; gdy wolnych brak, trafia na listę „Bez biurka” w panelu admina.
+   **Ryzyko samorejestracji (`ATO_ENROLL_CODE`).** Konto z pluginu rozpoznawane jest wyłącznie po imieniu (bez rozróżniania wielkości liter i nadmiarowych spacji), więc dwie osoby o tym samym imieniu trafią na jedno konto. Każdy, kto zna kod zespołu, może podać imię istniejącego konta z pluginu i dostać do niego klucz (konta z hasłem i admini są nieosiągalni: takie imię daje 409). Unieważnienie klucza konta z pluginu tylko wymusza ponowną rejestrację – plugin sam dostanie nowy klucz. Żeby odciąć osobę, zablokuj jej konto (odznacz „Aktywny” w panelu admina). Nowe konto dostaje najniższe wolne biurko; gdy wolnych brak, biuro dobudowuje kolejną parę biurek.
 
 3. **Deploy the stack.** Portainer zbuduje obraz `agent-team-office:latest` z `deploy/Dockerfile` i uruchomi usługę z `restart: unless-stopped` oraz wolumenem `agent-team-office-data`. Stan zdrowia widać w Portainerze (healthcheck na `/healthz`).
 4. **Najpierw ustaw poprawnie `ATO_KNOWN_PROXIES`** (sekcja niżej) i sprawdź `curl` z tej sekcji: bez tego API odrzuca żądania z proxy. Potem wejdź na adres biura i zaloguj się kontem z `ATO_ADMIN_LOGIN` / `ATO_ADMIN_PASSWORD`. Konto admina powstaje przy pierwszym starcie; zmiana tych zmiennych później **nie** zmienia istniejącego konta. Hasło zmienisz w „Mój profil”. W panelu „Admin” dodaj konta kolegom i przypisz im biurka.

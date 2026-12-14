@@ -28,7 +28,6 @@ services:
       # nie jest ograniczony firewallem do IP proxy: port jest dostępny w całej sieci LAN, więc każdy mógłby
       # podszyć się pod proxy i fałszować X-Forwarded-* (patrz README).
       ATO_KNOWN_PROXIES: ${ATO_KNOWN_PROXIES:-}
-      ATO_DESK_COUNT: ${ATO_DESK_COUNT:-12}
       # Opcjonalne strojenie (liczby > 0; zero lub mniej = domyślna z ostrzeżeniem w logu).
       ATO_ACTIVE_TIMEOUT_MINUTES: ${ATO_ACTIVE_TIMEOUT_MINUTES:-10}
       ATO_IDLE_TIMEOUT_MINUTES: ${ATO_IDLE_TIMEOUT_MINUTES:-30}

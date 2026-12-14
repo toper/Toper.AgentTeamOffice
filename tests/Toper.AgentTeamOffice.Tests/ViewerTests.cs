@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Threading.Channels;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.SignalR.Client;
+using Toper.AgentTeamOffice.Web.Office;
 
 namespace Toper.AgentTeamOffice.Tests;
 
@@ -73,7 +74,7 @@ public class ViewerTests
             app.Time.Advance(TimeSpan.FromMilliseconds(100));
             await Task.Delay(20, cts.Token);
         }
-        Assert.Equal(12, snapshot.GetProperty("deskCount").GetInt32());
+        Assert.Equal(DeskPlan.MinDesks, snapshot.GetProperty("deskCount").GetInt32());
     }
 
     [Fact]

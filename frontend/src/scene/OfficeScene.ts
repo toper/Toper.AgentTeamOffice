@@ -174,11 +174,15 @@ export class OfficeScene {
   }
 
   setLayout(layout: OfficeLayout) {
+    // The office grows while people watch it: keep their pan and zoom, frame only the first room.
+    const first = !this.layout
     this.layout = layout
     const { width, depth } = layout.room
     this.viewSize = Math.max(8, (width + depth) * 0.56)
-    this.target.set(0, 0, 0)
-    this.camera.zoom = 1
+    if (first) {
+      this.target.set(0, 0, 0)
+      this.camera.zoom = 1
+    }
     const half = Math.max(width, depth)
     const shadow = this.sun.shadow.camera
     shadow.left = shadow.bottom = -half

@@ -19,7 +19,7 @@ public class EnrollTests
 
     private static string NewCode() => Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
 
-    private static TestApp NewApp(string code, int? deskCount = null)
+    private static TestApp NewApp(string code)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -27,7 +27,6 @@ public class EnrollTests
             ["ATO_ADMIN_PASSWORD"] = TestUsers.AdminPassword,
             ["ATO_ENROLL_CODE"] = code,
         };
-        if (deskCount is { } d) settings["ATO_DESK_COUNT"] = d.ToString();
         var app = new TestApp(settings);
         _ = app.Server;
         return app;
@@ -107,7 +106,7 @@ public class EnrollTests
     public async Task Enroll_creates_plugin_account_with_lowest_free_desk()
     {
         var code = NewCode();
-        using var app = NewApp(code, deskCount: 2);
+        using var app = NewApp(code);
         await TestUsers.AddUserAsync(app, "ala", "Haslo12345!", desk: 1);
         var client = app.CreateHttpsClient();
 
@@ -136,27 +135,32 @@ public class EnrollTests
     }
 
     [Fact]
-    public async Task Enroll_without_free_desk_creates_account_without_desk()
+    public async Task Enroll_when_every_desk_is_taken_grows_the_office_by_a_pair()
     {
         var code = NewCode();
-        using var app = NewApp(code, deskCount: 1);
-        await TestUsers.AddUserAsync(app, "ala", "Haslo12345!", desk: 1);
+        using var app = NewApp(code);
+        for (var desk = 1; desk <= DeskPlan.MinDesks; desk++)
+            await TestUsers.AddUserAsync(app, $"user{desk}", "Haslo12345!", desk: desk);
+        var directory = app.Services.GetRequiredService<UserDirectory>();
+        await directory.ReloadAsync();
+        Assert.Equal(DeskPlan.MinDesks, directory.DeskCount);
         var client = app.CreateHttpsClient();
 
         var body = await CreatedBodyAsync(await PostEnrollAsync(client, code, "anna"));
 
-        Assert.Equal(JsonValueKind.Null, body.GetProperty("desk").ValueKind);
+        Assert.Equal(DeskPlan.MinDesks + 1, body.GetProperty("desk").GetInt32());
         var user = Db(app, db => db.Users.AsNoTracking().Single(u => u.DisplayName == "anna"));
-        Assert.Null(user.Desk);
+        Assert.Equal(DeskPlan.MinDesks + 1, user.Desk);
         Assert.Equal("plugin", Db(app, db => db.ApiKeys.Single(k => k.UserId == user.Id).Name));
-        Assert.False(app.Services.GetRequiredService<UserDirectory>().IsVisible(user.Id));
+        Assert.True(directory.IsVisible(user.Id));
+        Assert.Equal(DeskPlan.MinDesks + 2, directory.DeskCount);
     }
 
     [Fact]
     public async Task Enroll_same_name_adds_key_to_same_account()
     {
         var code = NewCode();
-        using var app = NewApp(code, deskCount: 2);
+        using var app = NewApp(code);
         var client = app.CreateHttpsClient();
 
         var first = await CreatedBodyAsync(await PostEnrollAsync(client, code, "anna", "laptop-1"));

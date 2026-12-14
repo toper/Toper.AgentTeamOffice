@@ -12,13 +12,11 @@ public class OfficeOptionsTests
     {
         using var app = new TestApp(new Dictionary<string, string?>
         {
-            ["ATO_DESK_COUNT"] = "7",
             ["ATO_KNOWN_PROXIES"] = "10.0.0.1, 10.0.0.2",
         });
 
         var options = app.Services.GetRequiredService<OfficeOptions>();
 
-        Assert.Equal(7, options.DeskCount);
         Assert.Equal(["10.0.0.1", "10.0.0.2"], options.KnownProxies);
         Assert.Equal(app.DataDir, options.DataDir);
     }
@@ -28,7 +26,6 @@ public class OfficeOptionsTests
     {
         var options = OfficeOptions.FromConfiguration(new ConfigurationBuilder().Build());
 
-        Assert.Equal(12, options.DeskCount);
         Assert.Equal(10, options.ActiveTimeoutMinutes);
         Assert.Equal(30, options.IdleTimeoutMinutes);
         Assert.Equal(10, options.SubagentTimeoutMinutes);
@@ -95,7 +92,6 @@ public class OfficeOptionsTests
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["ATO_DESK_COUNT"] = value,
             ["ATO_ACTIVE_TIMEOUT_MINUTES"] = value,
             ["ATO_IDLE_TIMEOUT_MINUTES"] = value,
             ["ATO_SUBAGENT_TIMEOUT_MINUTES"] = value,
@@ -105,12 +101,11 @@ public class OfficeOptionsTests
 
         var options = OfficeOptions.FromConfiguration(config, logger);
 
-        Assert.Equal(12, options.DeskCount);
         Assert.Equal(10, options.ActiveTimeoutMinutes);
         Assert.Equal(30, options.IdleTimeoutMinutes);
         Assert.Equal(10, options.SubagentTimeoutMinutes);
         Assert.Equal(20, options.IngestPerKeyPerSecond);
-        Assert.Equal(5, logger.Warnings.Count);
+        Assert.Equal(4, logger.Warnings.Count);
         Assert.Contains(logger.Warnings, w => w.Contains("ATO_INGEST_PER_KEY_PER_SECOND"));
     }
 

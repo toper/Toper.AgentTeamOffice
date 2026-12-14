@@ -66,6 +66,9 @@ export const useOfficeStore = defineStore('office', () => {
       for (const [key, s] of sessions.value) if (s.userId === p.userId) sessions.value.delete(key)
       for (const [key, a] of subagents.value) if (a.userId === p.userId) subagents.value.delete(key)
     },
+    deskCountChanged(p) {
+      deskCount.value = p.deskCount
+    },
   }
 
   function applyDelta(kind: string, payload: unknown) {

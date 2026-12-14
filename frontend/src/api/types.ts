@@ -58,6 +58,8 @@ export interface OfficeDeltas {
   subagentRemoved: { key: string }
   userUpdated: UserView
   userRemoved: { userId: number }
+  /** The office grew or shrank (it has desks for every account that holds one). */
+  deskCountChanged: { deskCount: number }
 }
 
 export type OfficeDeltaKind = keyof OfficeDeltas
@@ -69,6 +71,7 @@ export const officeDeltaKinds: readonly OfficeDeltaKind[] = [
   'subagentRemoved',
   'userUpdated',
   'userRemoved',
+  'deskCountChanged',
 ]
 
 /** GET /api/auth/me */

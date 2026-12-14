@@ -64,3 +64,6 @@ public sealed record SubagentRemoved(string Key) : OfficeDelta("subagentRemoved"
 public sealed record UserUpdated(UserView User) : OfficeDelta("userUpdated");
 
 public sealed record UserRemoved(int UserId) : OfficeDelta("userRemoved");
+
+/// <summary>The office grew or shrank: clients rebuild the room for <see cref="DeskCount"/> desks.</summary>
+public sealed record DeskCountChanged(int DeskCount) : OfficeDelta("deskCountChanged");

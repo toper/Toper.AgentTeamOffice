@@ -213,5 +213,17 @@ describe('useOfficeStore', () => {
       expect(store.deskCount).toBe(0)
       expect(store.users.size).toBe(0)
     })
+
+    it('deskCountChanged_grows_the_office_and_bad_payloads_are_ignored', () => {
+      const store = seeded()
+      store.applyDelta('deskCountChanged', { deskCount: 10 })
+      expect(store.deskCount).toBe(10)
+
+      store.applyDelta('deskCountChanged', { deskCount: 'x' })
+      store.applyDelta('deskCountChanged', { deskCount: -2 })
+      store.applyDelta('deskCountChanged', null)
+      expect(store.deskCount).toBe(10)
+      expect(store.users.size).toBe(2)
+    })
   })
 })

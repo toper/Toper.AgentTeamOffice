@@ -92,7 +92,7 @@ public class OfficeHubTests
         await connection.StartAsync();
         var snapshot = await NextAsync(snapshots, app, BroadcastStep);
 
-        Assert.Equal(12, snapshot.GetProperty("deskCount").GetInt32());
+        Assert.Equal(DeskPlan.MinDesks, snapshot.GetProperty("deskCount").GetInt32());
         Assert.Equal(userId, Assert.Single(snapshot.GetProperty("users").EnumerateArray()).GetProperty("id").GetInt32());
         var session = Assert.Single(snapshot.GetProperty("sessions").EnumerateArray());
         Assert.Equal("app", session.GetProperty("folder").GetString());

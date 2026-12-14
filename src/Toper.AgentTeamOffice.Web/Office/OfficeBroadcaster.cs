@@ -18,6 +18,9 @@ public sealed class OfficeBroadcaster(
     private readonly object _gate = new();
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     private List<OfficeDelta> _buffer = [];
+    // Desk count last broadcast; starts at the directory's count before its first load. Clients that connect
+    // get the current count in their snapshot, so only changes need a delta (repeating one is harmless).
+    private int _sentDeskCount = DeskPlan.MinDesks;
 
     public void Publish(IReadOnlyList<OfficeDelta> deltas)
     {
@@ -42,13 +45,16 @@ public sealed class OfficeBroadcaster(
                 SubagentRemoved d => ("subagent", d.Key),
                 UserUpdated d => ("user", d.User.Id.ToString()),
                 UserRemoved d => ("user", d.UserId.ToString()),
+                DeskCountChanged => ("desks", ""),
                 _ => throw new ArgumentOutOfRangeException(nameof(deltas), delta, "Unknown delta"),
             }] = delta;
         }
         return latest.Values.OrderBy(Rank).ToList();
 
+        // The room is rebuilt first, so the desks of the users that follow exist.
         static int Rank(OfficeDelta d) => d switch
         {
+            DeskCountChanged => -1,
             UserUpdated => 0,
             SessionUpdated => 1,
             SubagentUpdated => 2,
@@ -92,8 +98,11 @@ public sealed class OfficeBroadcaster(
     private async Task SendBufferedAsync(CancellationToken ct)
     {
         List<OfficeDelta> batch;
+        // Every change of the desk count follows a reload of the user directory, so it is noticed here.
+        var deskCount = users.DeskCount;
         lock (_gate)
         {
+            if (deskCount != _sentDeskCount) _buffer.Add(new DeskCountChanged(deskCount));
             if (_buffer.Count == 0) return;
             batch = _buffer;
             _buffer = [];
@@ -107,6 +116,7 @@ public sealed class OfficeBroadcaster(
             try
             {
                 await hub.Clients.All.SendAsync(delta.Kind, Payload(delta), ct);
+                if (delta is DeskCountChanged desks) _sentDeskCount = desks.DeskCount;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -137,6 +147,7 @@ public sealed class OfficeBroadcaster(
         SubagentRemoved d => new { key = d.Key },
         UserUpdated d => d.User,
         UserRemoved d => new { userId = d.UserId },
+        DeskCountChanged d => new { deskCount = d.DeskCount },
         _ => throw new ArgumentOutOfRangeException(nameof(delta), delta, "Unknown delta"),
     };
 }
