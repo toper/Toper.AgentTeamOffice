@@ -302,7 +302,8 @@ describe('computeLayout', () => {
         expect(Math.abs(p[0])).toBeLessThanOrEqual(width / 2 - PLANT_RADIUS)
         expect(Math.abs(p[1])).toBeLessThanOrEqual(depth / 2 - PLANT_RADIUS)
         for (const s of spots) expect(dist(p, s)).toBeGreaterThanOrEqual(2 * PLANT_RADIUS)
-        expect(dist(p, l.door)).toBeGreaterThanOrEqual(0.75)
+        // Footprint of a rotated pot (~0.4 half-size) clear of the doorway (~1.2 wide, at the front wall).
+        expect(Math.abs(p[0] - l.door[0]) < 0.6 + 0.4 && l.door[1] - p[1] < 0.3 + 0.4).toBe(false)
         for (const d of l.desks)
           expect(Math.abs(ahead(d, p)) < DESK_DEPTH / 2 + PLANT_RADIUS && Math.abs(side(d, p)) < DESK_HALF_WIDTH + PLANT_RADIUS).toBe(false)
         for (const s of l.shelves) {

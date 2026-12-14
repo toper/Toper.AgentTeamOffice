@@ -132,6 +132,8 @@ const PLANT_INSET = 0.4
 export const PLANT_RADIUS = 0.3
 /** An island's end plants stand on its centre line (the join of the desks), this far inside its strip. */
 const ISLAND_PLANT_INSET = 0.25
+/** How far into the room the plant beside the door stands (from the front wall). */
+const DOOR_PLANT_BACK = 1.1
 /** Spacing of the plants along the right wall (the one without windows or bookcases). */
 const WALL_PLANT_PITCH = 4
 
@@ -272,7 +274,8 @@ export function computeLayout(deskCount: number): OfficeLayout {
   const wallPlants = Math.max(1, Math.floor(islandLength / WALL_PLANT_PITCH))
   for (let i = 0; i < wallPlants; i++)
     plants.push([round(right - PLANT_INSET), round(islandStart + ((i + 0.5) * islandLength) / wallPlants)])
-  plants.push([round(left + PLANT_INSET), round(front - PLANT_INSET)], [round(right - PLANT_INSET), round(front - PLANT_INSET)])
+  // The one by the door stands back from the doorway, so its footprint (up to ~0.4 when rotated) clears the frame.
+  plants.push([round(left + PLANT_INSET), round(front - DOOR_PLANT_BACK)], [round(right - PLANT_INSET), round(front - PLANT_INSET)])
 
   return {
     room: { width: round(width), depth: round(depth) },
