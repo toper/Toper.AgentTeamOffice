@@ -186,6 +186,19 @@ export class Character {
   }
 
   /** Appears where it belongs (at page load, after a layout change). */
+  /**
+   * Takes the spot of the character it replaces (a model swap): same position, facing and place, so nothing jumps;
+   * one that was on its way somewhere continues to where it belongs.
+   */
+  takePlaceOf(old: Character): void {
+    this.setPosition(old.position())
+    this.place = old.place
+    this.yaw = old.yaw
+    this.targetYaw = old.targetYaw
+    this.root.rotation.y = this.yaw
+    if (old.path.length > 0) this.goTo(this.targetFor())
+  }
+
   placeAtHome(): void {
     const target = this.targetFor(this.plan.home)
     this.setPosition(target.point)

@@ -5,6 +5,7 @@ using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
 using Toper.AgentTeamOffice.Web.Ingest;
 using Toper.AgentTeamOffice.Web.Office;
+using Toper.AgentTeamOffice.Web.Plugin;
 
 namespace Toper.AgentTeamOffice.Web.Profile;
 
@@ -114,8 +115,8 @@ public static class ProfileEndpoints
 
         // Plugin accounts may choose their character too (it is not a credential).
         group.MapPut("/character", (CharacterRequest body, ClaimsPrincipal principal, AppDbContext db,
-            UserDirectory directory, IOfficeSink sink) =>
-            Characters.SetAsync(db, directory, sink, UserId(principal), body.Character));
+            UserDirectory directory, IOfficeSink sink, PluginAccountService accounts) =>
+            Characters.SetAsync(db, directory, sink, accounts, UserId(principal), body.Character));
 
         app.MapGet("/hooks/{file}", (string file) =>
             file is "ato-hook.ps1" or "ato-hook.sh"

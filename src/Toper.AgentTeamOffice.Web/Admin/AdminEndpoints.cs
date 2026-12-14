@@ -157,8 +157,8 @@ public static partial class AdminEndpoints
         });
 
         group.MapPut("/users/{id:int}/character", (int id, CharacterRequest body, AppDbContext db,
-            UserDirectory directory, IOfficeSink sink) =>
-            Characters.SetAsync(db, directory, sink, id, body.Character));
+            UserDirectory directory, IOfficeSink sink, PluginAccountService accounts) =>
+            Characters.SetAsync(db, directory, sink, accounts, id, body.Character));
 
         group.MapPost("/users/{id:int}/reset-password", async (int id, ResetPasswordRequest body, AppDbContext db, IPasswordHasher<User> hasher) =>
         {

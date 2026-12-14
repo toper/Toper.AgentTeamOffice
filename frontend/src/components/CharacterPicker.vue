@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { onMounted, reactive } from 'vue'
-import { CHARACTER_LABELS, CHARACTERS, type CharacterName } from '../scene/assets'
+import { CHARACTER_LABELS, CHARACTERS, isCharacterName, type CharacterName } from '../scene/assets'
 
 /**
  * Grid of the office characters with their pictures. `modelValue` is the chosen id (null = default,
@@ -26,7 +26,8 @@ onMounted(async () => {
   }
 })
 
-const isChosen = (name: CharacterName) => (props.modelValue ?? props.defaultId) === name
+// An id this client does not know shows the default model in the scene, so the default is marked here too.
+const isChosen = (name: CharacterName) => (isCharacterName(props.modelValue) ? props.modelValue : props.defaultId) === name
 </script>
 
 <template>
@@ -45,7 +46,7 @@ const isChosen = (name: CharacterName) => (props.modelValue ?? props.defaultId) 
       <img v-if="pictures[name]" :src="pictures[name]" alt="" width="80" height="100" />
       <span v-else class="placeholder" aria-hidden="true"></span>
       <span class="label">{{ CHARACTER_LABELS[name] }}</span>
-      <span v-if="modelValue === null && name === defaultId" class="hint">domyślna</span>
+      <span v-if="name === defaultId" class="hint">domyślna</span>
     </button>
   </div>
   <button
