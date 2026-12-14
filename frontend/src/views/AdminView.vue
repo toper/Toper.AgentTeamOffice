@@ -18,7 +18,7 @@ import {
 import { errorCode, errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
 import { CHARACTER_LABELS, CHARACTERS } from '../scene/assets'
-import { defaultModelFor } from '../scene/characterPlan'
+import { DEFAULT_CHARACTER } from '../scene/characterPlan'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -216,7 +216,7 @@ async function revoke(k: AdminKey) {
         <label v-if="editor.mode === 'edit'">
           Postać
           <select v-model="editorCharacter">
-            <option value="">Domyślna ({{ CHARACTER_LABELS[defaultModelFor(editor.id!)] }})</option>
+            <option value="">Domyślna ({{ CHARACTER_LABELS[DEFAULT_CHARACTER] }})</option>
             <option v-for="c in CHARACTERS" :key="c" :value="c">{{ CHARACTER_LABELS[c] }}</option>
             <option
               v-if="editorCharacter && !(CHARACTERS as readonly string[]).includes(editorCharacter)"

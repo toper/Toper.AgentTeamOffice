@@ -7,7 +7,7 @@ import NewKeyModal from '../components/NewKeyModal.vue'
 import { errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
 import { passwordChangeErrors, validatePasswordChange, type PasswordChangeErrors } from '../profile/profileLogic'
-import { defaultModelFor } from '../scene/characterPlan'
+import { DEFAULT_CHARACTER } from '../scene/characterPlan'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -95,7 +95,7 @@ onMounted(loadKeys)
       <p class="muted">Wybierz, jak wyglądasz przy biurku. Zmianę od razu widać u wszystkich oglądających biuro.</p>
       <CharacterPicker
         :model-value="auth.me.character"
-        :default-id="defaultModelFor(auth.me.id)"
+        :default-id="DEFAULT_CHARACTER"
         :disabled="characterBusy"
         @choose="chooseCharacter"
       />
