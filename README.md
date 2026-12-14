@@ -4,7 +4,7 @@
 
 **Wspólne, izometryczne biuro, w którym widać na żywo, nad czym pracuje cały zespół i co robią jego agenci Claude Code.**
 
-<img src="docs/assets/office-scene.png" alt="Izometryczny widok biura w ciemnym motywie: dwanaście białych biurek z roślinami, przy jedenastu siedzą postacie z wizytówkami (Jarek K., Łukasz W., Paweł K., Arkadiusz G., Piotr K., Paweł M., Krzysztof G., Patrycja J., Damian T., Artur V., Rafał T.). Większość osób pisze przy komputerze, Paweł K. i Patrycja J. przeglądają regały z książkami, Piotr K. i Damian T. myślą z dymkiem z wielokropkiem, Arkadiusz G. podnosi rękę i czeka na zgodę z pomarańczowym pytajnikiem, za krzesłem Jarka stoją jego subagenci, a na tylnej ścianie nad szafkami jest logo Pirios" width="800">
+<img src="docs/assets/office-scene.png" alt="Izometryczny widok biura w ciemnym motywie: dwanaście białych biurek z roślinami, przy jedenastu siedzą postacie, a wizytówki z imionami wiszą na bokach biurek (Jarek K., Łukasz W., Paweł K., Arkadiusz G., Piotr K., Paweł M., Krzysztof G., Patrycja J., Damian T., Artur V., Rafał T.). Większość osób pisze przy komputerze, Paweł K. i Patrycja J. przeglądają regały z książkami, Piotr K. i Damian T. myślą z dymkiem z wielokropkiem, Arkadiusz G. podnosi rękę i czeka na zgodę z pomarańczowym pytajnikiem, za krzesłem Jarka stoją jego subagenci, a na tylnej ścianie nad szafkami jest logo Pirios" width="800">
 
 <sub><i>Widok biura w ciemnym motywie (zrzut z aplikacji na danych testowych)</i></sub>
 

@@ -45,6 +45,9 @@ const MAX_FRAME_SECONDS = 2.5 / SETTLED_FPS
 const FAR_ZOOM = 1.5
 /** Below this zoom subagent name tags are hidden (CSS class `compact`), so the arc stays readable. */
 const SUBAGENT_LABEL_ZOOM = 2
+/** The desk plate on the side panel: share of the desk height, and distance out from the panel. */
+const PLATE_HEIGHT = 0.55
+const PLATE_OFFSET = 0.03
 
 /** Live office state the characters are planned from (store contents). */
 export interface OfficeInput {
@@ -378,8 +381,11 @@ export class OfficeScene {
     if (!user || !this.assets) return
     const plate = createTag(user.displayName, details, 'desk-plate')
     plate.element.querySelector<HTMLElement>('.tag-name')!.style.backgroundColor = user.color
-    // On the front edge of the desk, on the seated person's side.
-    plate.position.set(0, deskTop(this.assets) + 0.05, this.assets.furniture.desk.size.z / 2 + 0.1)
+    // On the desk's side panel facing the camera (+z, the free end: pairs stand apart along z), half
+    // way up, so it covers neither the seated person nor the desk top. Set in the desk's rotated frame.
+    const reach = this.assets.furniture.desk.size.x / 2 + PLATE_OFFSET
+    const turn = desk.group.rotation.y
+    plate.position.set(-reach * Math.sin(turn), deskTop(this.assets) * PLATE_HEIGHT, reach * Math.cos(turn))
     desk.group.add(plate)
     desk.plate = plate
     if (this.hovered?.kind === 'main' && this.hovered.id === desk.mainId) plate.element.classList.add('hovered')
