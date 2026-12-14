@@ -142,6 +142,7 @@ export class Character {
     this.body.scale.setScalar(plan.scale)
     this.ring = new Mesh(ringGeometry, new MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }))
     this.ring.position.y = 0.01
+    this.ring.scale.setScalar(plan.scale)
     this.ring.renderOrder = 1
     this.root.add(this.ring)
     this.applyColor()
