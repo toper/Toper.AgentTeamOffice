@@ -32,48 +32,56 @@ export interface ClipLayer {
   clip: string
   except?: string[]
   only?: string[]
+  /** Only this part of the clip (seconds), played back and forth. */
+  range?: [number, number]
 }
 
-const ARMS = ['arm-left', 'arm-right']
-const UPPER_BODY = ['torso', 'head']
+/** The part of the wave clip where the hand is up: played back and forth it keeps waving above the head. */
+export const WAVE_UP: [number, number] = [0.8, 1.7]
+
+const FINGERS = [0, 1, 2, 3, 4].flatMap(f => ['', '1', '2'].map(j => `Finger${f}${j}`))
+
+/** The bones of one arm, shoulder to fingertips (Rocketbox biped names as three.js binds them). */
+export function armBones(side: 'L' | 'R'): string[] {
+  return ['Clavicle', 'UpperArm', 'Forearm', 'Hand', ...FINGERS].map(part => `Bip01_${side}_${part}`)
+}
+
+const RIGHT_ARM = armBones('R')
 
 /**
- * Kenney Mini Characters clips for a pose. Seated poses keep the legs (and hips) of `sit` and take
- * the upper body from a standing clip, which only animates torso, head and arms: typing is
- * sit + interact-right, raising a hand is sit + emote-yes, leaning back is sit + idle breathing.
- * Relaxing (idle, hands behind the head) uses the same clips as leaning back; Character bends them (relaxPose.ts).
- * Browsing at a shelf alternates pick-up and interact-left (see browseCycle).
+ * Rocketbox clips for a pose. Seated at the desk the character keeps its hands on the desk
+ * (sit_table_idle): typing adds a small hand movement on top of it (Character), raising a hand takes
+ * the right arm from the standing wave, and resting (idle, monitor off) leans back in the chair
+ * (sit_chair_idle). Standing: work at the counter for typing, waving for a question, reading at the
+ * shelf, otherwise idle. Walking and running share the walk clip (Character speeds it up).
  */
 export function clipLayers(anim: Anim, posture: Posture): ClipLayer[] {
-  if (posture === 'walking') return [{ clip: 'walk' }]
-  if (posture === 'running') return [{ clip: 'sprint' }]
+  if (posture === 'walking' || posture === 'running') return [{ clip: 'walk' }]
   if (posture === 'seated')
     switch (anim) {
-      case 'type':
-        return [{ clip: 'sit', except: ARMS }, { clip: 'interact-right' }]
       case 'raiseHand':
-        return [{ clip: 'sit', except: ARMS }, { clip: 'emote-yes' }]
-      case 'leanBack':
+        return [{ clip: 'sit_table_idle', except: RIGHT_ARM }, { clip: 'wave', only: RIGHT_ARM, range: WAVE_UP }]
       case 'relax':
-        return [{ clip: 'sit' }, { clip: 'idle', only: UPPER_BODY }]
+        return [{ clip: 'sit_chair_idle' }]
       default:
-        return [{ clip: 'sit' }]
+        return [{ clip: 'sit_table_idle' }]
     }
   switch (anim) {
     case 'type':
-      return [{ clip: 'interact-right' }]
+      return [{ clip: 'work_table' }]
     case 'raiseHand':
-      return [{ clip: 'emote-yes' }]
+      return [{ clip: 'wave', range: WAVE_UP }]
     case 'browse':
-      return [{ clip: 'pick-up' }]
+      return [{ clip: 'newspaper' }]
     default:
       return [{ clip: 'idle' }]
   }
 }
 
-/** Clips played one after another while browsing at a shelf, each for this long. */
-export const BROWSE_CYCLE = ['pick-up', 'interact-left'] as const
-export const BROWSE_STEP_SECONDS = 1.6
+/** Typing at the desk: the seated pose plus a small alternating hand movement (see Character). */
+export function typesWithHands(anim: Anim, posture: Posture): boolean {
+  return anim === 'type' && posture === 'seated'
+}
 
 /** The clip to play: the wanted one if the model has it, otherwise idle (or nothing). */
 export function resolveClip(available: readonly string[], wanted: string): string | undefined {

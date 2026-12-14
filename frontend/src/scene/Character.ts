@@ -1,39 +1,41 @@
-import { AnimationClip, AnimationMixer, Group, Quaternion, SkinnedMesh, Vector3, type Bone, type Material, type Object3D } from 'three'
+import { AnimationClip, AnimationMixer, AnimationUtils, LoopPingPong, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, SkinnedMesh, Vector3, type Bone, type Object3D } from 'three'
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { ActorState } from '../api/types'
-import { BROWSE_CYCLE, BROWSE_STEP_SECONDS, clipLayers, poseFor, resolveClip, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
+import { clipLayers, poseFor, resolveClip, typesWithHands, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
 import type { CharacterName, CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
 import { createLabel, createPlate } from './labels'
 import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
 import { planRoute, type ShelfSpots } from './paths'
-import { approachRelax, relaxOffsets, type RelaxOffsets } from './relaxPose'
 import { StateSmoother } from './stateSmoother'
-import type { ShirtTints } from './tint'
 
-/** What characters share: models, the room plan, the library spots, shirt materials and a redraw request. */
+/** What characters share: models, the room plan, the library spots and a redraw request. */
 export interface CharacterContext {
   assets: OfficeAssets
   layout: OfficeLayout
   shelves: ShelfSpots
-  tints: ShirtTints
   invalidate(): void
 }
 
 /** Walking speed (scene units per second); longer walks are faster so that none takes over MAX_WALK_SECONDS. */
-const WALK_SPEED = 2.2
+const WALK_SPEED = 1.5
 const MAX_WALK_SECONDS = 4
-/** Above this speed the character runs (sprint clip). */
+/** Above this speed the character runs (the walk clip, faster). */
 const RUN_ABOVE = 3.6
+/** How far the walk clip carries a model per second (metres at scale 1): the clip is sped up to match the real speed. */
+const WALK_CLIP_SPEED = 1.0
 /** How fast characters turn to the direction they want to face (exponential rate, 1/s). */
 const TURN_RATE = 12
-/** Leaning back on the chair (thinking): body pitch around the hips. */
-const LEAN_BACK = -0.16
-/** Top of the head of a seated character, as a fraction of the standing height above the seat. */
-const SEATED_HEAD = 0.62
+/** Top of the head of a seated character, as a fraction of the standing height (the clip lowers the hips itself). */
+const SEATED_HEAD = 0.8
 const LABEL_GAP = 0.25
-/** Used until the model is loaded (Kenney mini character at MODEL_SCALE). */
-const DEFAULT_HEIGHT = 1.8
+/** Used until the model is loaded (a Rocketbox avatar is about this tall in metres). */
+const DEFAULT_HEIGHT = 1.75
+/** The ring on the floor in the user's colour (inner and outer radius, scaled with the character). */
+const RING_RADII = [0.3, 0.4] as const
+const ringGeometry = new RingGeometry(RING_RADII[0], RING_RADII[1], 40).rotateX(-Math.PI / 2)
+/** Typing: hands move up and down in turn (amplitude in radians, frequency in Hz). */
+const TYPING = { amplitude: 0.25, hz: 2.6 } as const
 
 type Place = 'home' | 'shelf' | 'door'
 
@@ -50,38 +52,33 @@ interface RestPose {
   scale: Vector3
 }
 
+/** Frame rate of the Rocketbox clips (for cutting a part out of one). */
+const CLIP_FPS = 30
+
 /** Clips restricted to some bones (so seated and standing clips combine), cached per source clip. */
 const layerClips = new WeakMap<AnimationClip, Map<string, AnimationClip>>()
 
 function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
-  if (!layer.except && !layer.only) return clip
-  const key = `${layer.except?.join(',') ?? ''}|${layer.only?.join(',') ?? ''}`
+  if (!layer.except && !layer.only && !layer.range) return clip
+  const key = `${layer.except?.join(',') ?? ''}|${layer.only?.join(',') ?? ''}|${layer.range?.join('-') ?? ''}`
   let byKey = layerClips.get(clip)
   if (!byKey) layerClips.set(clip, (byKey = new Map()))
   let filtered = byKey.get(key)
   if (!filtered) {
     const bone = (track: { name: string }) => track.name.split('.')[0]
     const tracks = clip.tracks.filter(t => (!layer.only || layer.only.includes(bone(t))) && !layer.except?.includes(bone(t)))
-    byKey.set(key, (filtered = new AnimationClip(`${clip.name}|${key}`, clip.duration, tracks)))
+    filtered = new AnimationClip(`${clip.name}|${key}`, clip.duration, tracks)
+    if (layer.range) {
+      const [from, to] = layer.range.map(t => Math.round(t * CLIP_FPS))
+      filtered = AnimationUtils.subclip(filtered, filtered.name, from, to, CLIP_FPS)
+    }
+    byKey.set(key, filtered)
   }
   return filtered
 }
 
-const X_AXIS = new Vector3(1, 0, 0)
 const Z_AXIS = new Vector3(0, 0, 1)
-const bend = new Quaternion()
-const tilt = new Quaternion()
-
-/** Arms the relaxed pose bends; +1/-1 mirrors the turn (the left arm sticks out along +x). */
-const BENT_ARMS = { 'arm-left': 1, 'arm-right': -1 } as const
-type BentArm = keyof typeof BENT_ARMS
-
-interface Arm {
-  bone: Bone
-  mirror: 1 | -1
-  /** Rotation of the 'sit' clip (the base of the bend). */
-  sit: Quaternion
-}
+const tap = new Quaternion()
 
 /** Instance numbers: a re-appearing id gets a new instance while the old one still walks out. */
 let instances = 0
@@ -115,8 +112,6 @@ export class Character {
   private mixer?: AnimationMixer
   private rest: RestPose[] = []
   private layersKey = ''
-  private browseStep = 0
-  private browseTime = 0
   private path: Point[] = []
   private speed = WALK_SPEED
   /** Where the character is (null while walking) and where the current walk leads. */
@@ -132,13 +127,11 @@ export class Character {
   private tagKey = ''
   private bubble?: CSS2DObject
   private bubbleText: Pose['bubble'] = null
-  private tintKey = ''
-  /** Leaning back with the hands behind the head: 0 sitting normally … 1 fully (blended in and out). */
-  private relax = 0
-  private relaxPose: RelaxOffsets = relaxOffsets(0)
-  private arms: Arm[] = []
-  private armsBent = false
-  private head?: Bone
+  private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>
+  private ringColor = ''
+  /** The hands the typing movement turns, with their rotation as the clip left it (restored before each mixer update). */
+  private hands: { bone: Bone; base: Quaternion; phase: number }[] = []
+  private typing = false
 
   constructor(ctx: CharacterContext, plan: CharacterPlan) {
     this.ctx = ctx
@@ -147,6 +140,11 @@ export class Character {
     this.shown = plan.state
     this.root.add(this.body)
     this.body.scale.setScalar(plan.scale)
+    this.ring = new Mesh(ringGeometry, new MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }))
+    this.ring.position.y = 0.01
+    this.ring.renderOrder = 1
+    this.root.add(this.ring)
+    this.applyColor()
     this.updateTag()
     this.updateBubble()
     ctx.assets.character(plan.model).then(
@@ -181,8 +179,13 @@ export class Character {
     return this.smoother.nextChangeAt() !== undefined
   }
 
+  /** Typing: the quick hand movement needs a higher frame rate than the slow clips. */
+  get lively(): boolean {
+    return this.typing
+  }
+
   get moving(): boolean {
-    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01 || (this.relax > 0 && this.relax < 1)
+    return this.path.length > 0 || Math.abs(angleTo(this.yaw, this.targetYaw)) > 0.01
   }
 
   /** Appears where it belongs (at page load, after a layout change). */
@@ -227,8 +230,11 @@ export class Character {
     const previous = this.plan
     this.plan = plan
     this.smoother.observe(plan.state, this.clock)
-    if (previous.color !== plan.color || previous.tint !== plan.tint) this.applyTint()
-    if (previous.scale !== plan.scale) this.body.scale.setScalar(plan.scale)
+    if (previous.color !== plan.color || previous.tint !== plan.tint) this.applyColor()
+    if (previous.scale !== plan.scale) {
+      this.body.scale.setScalar(plan.scale)
+      this.ring.scale.setScalar(plan.scale)
+    }
     this.updateTag()
     const homeMoved =
       previous.home[0] !== plan.home[0] || previous.home[1] !== plan.home[1] || previous.facing !== plan.facing || previous.seated !== plan.seated
@@ -245,9 +251,11 @@ export class Character {
     if (this.disposed) return
     this.yaw += angleTo(this.yaw, this.targetYaw) * (1 - Math.exp(-TURN_RATE * dt))
     this.root.rotation.y = this.yaw
-    this.animate(dt)
+    this.animate()
+    // The mixer may leave constant tracks alone, so the hands go back to the clip's pose before it runs.
+    for (const hand of this.hands) hand.bone.quaternion.copy(hand.base)
     this.mixer?.update(dt)
-    this.bendRelax()
+    this.moveHands()
   }
 
   dispose(): void {
@@ -255,6 +263,7 @@ export class Character {
     this.ctx.shelves.release(this.token)
     this.mixer?.stopAllAction()
     if (this.model) this.mixer?.uncacheRoot(this.model)
+    this.ring.material.dispose()
     // Each clone has its own skeleton (bone texture); geometry and materials are shared, not ours.
     this.model?.traverse(o => {
       if (o instanceof SkinnedMesh) o.skeleton.dispose()
@@ -358,41 +367,26 @@ export class Character {
     this.model = this.ctx.assets.instanceCharacter(template)
     this.height = template.size.y
     this.body.add(this.model)
+    this.hands = []
     this.model.traverse(o => {
-      if ((o as Bone).isBone) {
-        const bone = o as Bone
-        this.rest.push({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone(), scale: bone.scale.clone() })
-        if (bone.name === 'head') this.head = bone
-      }
+      if (!(o as Bone).isBone) return
+      const bone = o as Bone
+      this.rest.push({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone(), scale: bone.scale.clone() })
+      if (bone.name === 'Bip01_L_Forearm' || bone.name === 'Bip01_R_Forearm')
+        this.hands.push({ bone, base: bone.quaternion.clone(), phase: bone.name === 'Bip01_L_Forearm' ? 0 : Math.PI })
     })
-    // The mixer does not rewrite constant tracks (sit's arms) every frame, so the bend is set from
-    // the clip's values rather than added to what the bones hold.
-    const sit = template.animations.find(c => c.name === 'sit')
-    this.arms = []
-    for (const r of this.rest) {
-      if (!(r.bone.name in BENT_ARMS)) continue
-      const track = sit?.tracks.find(t => t.name === `${r.bone.name}.quaternion`)
-      const base = track ? new Quaternion().fromArray(track.values, 0) : r.quaternion.clone()
-      this.arms.push({ bone: r.bone, mirror: BENT_ARMS[r.bone.name as BentArm], sit: base })
-    }
     this.mixer = new AnimationMixer(this.model)
-    this.tintKey = ''
-    this.applyTint()
     this.layersKey = ''
     this.ctx.invalidate()
   }
 
-  /** Shirt in the user's colour (lighter for subagents), via shared per-colour material clones. */
-  private applyTint() {
-    if (!this.model) return
+  /** The ring under the character in the user's colour (lighter for subagents). */
+  private applyColor() {
     const color = this.plan.tint === 'light' ? lighten(this.plan.color, SUBAGENT_LIGHTEN) : this.plan.color
-    if (color === this.tintKey) return
-    this.tintKey = color
-    this.model.traverse(o => {
-      if (!(o instanceof SkinnedMesh) || Array.isArray(o.material)) return
-      const base: Material = (o.userData.templateMaterial ??= o.material)
-      o.material = this.ctx.tints.material(base, this.plan.model, o.skeleton.bones.map(b => b.name), color)
-    })
+    if (color === this.ringColor) return
+    this.ringColor = color
+    this.ring.material.color.set(color)
+    this.ctx.invalidate()
   }
 
   private posture(): Posture {
@@ -400,7 +394,7 @@ export class Character {
     return this.place === 'home' && this.plan.seated && !this.leaving ? 'seated' : 'standing'
   }
 
-  private animate(dt: number) {
+  private animate() {
     const posture = this.posture()
     let anim: Anim = this.pose.anim
     // Browsing happens at the shelf only; on the way there or back the character just stands/walks.
@@ -408,29 +402,19 @@ export class Character {
     if (this.place === 'shelf' && posture === 'standing') anim = 'browse'
     if (this.leaving) anim = 'leanBack'
 
-    let layers = clipLayers(anim, posture)
-    if (anim === 'browse' && posture === 'standing') {
-      this.browseTime += dt
-      if (this.browseTime >= BROWSE_STEP_SECONDS) {
-        this.browseTime = 0
-        this.browseStep = (this.browseStep + 1) % BROWSE_CYCLE.length
-      }
-      layers = [{ clip: BROWSE_CYCLE[this.browseStep] }]
-    }
-
-    const seated = posture === 'seated'
-    // Into the relaxed pose and out of it gradually while seated; standing up drops it at once.
-    this.relax = seated ? approachRelax(this.relax, anim === 'relax' ? 1 : 0, dt) : 0
-    this.relaxPose = relaxOffsets(this.relax)
-    this.body.position.y = seated ? SIT_HEIGHT : 0
-    this.body.rotation.x = (seated && anim === 'leanBack' ? LEAN_BACK : 0) + this.relaxPose.lean
+    const layers = clipLayers(anim, posture)
+    this.typing = typesWithHands(anim, posture)
+    this.body.position.y = posture === 'seated' ? SIT_HEIGHT : 0
     this.placeLabels(posture)
+    if (this.mixer) {
+      const moving = posture === 'walking' || posture === 'running'
+      this.mixer.timeScale = moving ? this.speed / (WALK_CLIP_SPEED * this.plan.scale) : 1
+    }
 
     const key = JSON.stringify(layers)
     if (key === this.layersKey || !this.mixer || !this.template) return
     this.layersKey = key
     this.play(layers)
-    this.mixer.timeScale = posture === 'walking' ? this.speed / WALK_SPEED : 1
   }
 
   private play(layers: ClipLayer[]) {
@@ -448,27 +432,21 @@ export class Character {
       const name = resolveClip(names, layer.clip)
       if (!name) continue
       const clip = clips.find(c => c.name === name)!
-      mixer.clipAction(layerClip(clip, name === layer.clip ? layer : { clip: name })).reset().play()
+      const action = mixer.clipAction(layerClip(clip, name === layer.clip ? layer : { clip: name }))
+      if (name === layer.clip && layer.range) action.setLoop(LoopPingPong, Infinity)
+      action.reset().play()
     }
   }
 
-  /** Bends the clip's pose (after the mixer wrote it): hands behind the head, head tipped back. */
-  private bendRelax() {
-    const { headTilt, armRaise, armBack } = this.relaxPose
-    if (armRaise === 0) {
-      // Back to plain sitting (standing up re-plays the clips, which set the arms themselves).
-      if (this.armsBent && this.posture() === 'seated') for (const arm of this.arms) arm.bone.quaternion.copy(arm.sit)
-      this.armsBent = false
-      return
+
+  /** Typing: after the mixer wrote the seated pose, the hands tap up and down in turn. */
+  private moveHands() {
+    for (const hand of this.hands) {
+      hand.base.copy(hand.bone.quaternion)
+      if (!this.typing) continue
+      const angle = TYPING.amplitude * Math.max(0, Math.sin(this.clock * 0.001 * TYPING.hz * 2 * Math.PI + hand.phase))
+      hand.bone.quaternion.multiply(tap.setFromAxisAngle(Z_AXIS, angle))
     }
-    for (const arm of this.arms) {
-      // Arms swing up over the shoulders towards the head, then back behind it.
-      bend.setFromAxisAngle(Z_AXIS, arm.mirror * armRaise)
-      arm.bone.quaternion.copy(arm.sit).multiply(bend).premultiply(tilt.setFromAxisAngle(X_AXIS, armBack))
-    }
-    this.armsBent = true
-    // The head is rewritten by the idle clip every frame, so the tilt is added to it.
-    if (this.head) this.head.quaternion.multiply(bend.setFromAxisAngle(X_AXIS, headTilt))
   }
 
   // --- labels -----------------------------------------------------------------------------------

@@ -17,7 +17,7 @@ export interface DeskSlot {
   /** Where the chair stands (the main character sits here). */
   seat: Point
   /**
-   * Where a character in the 'sit' pose goes so its hips rest on the chair cushion: the seat moved
+   * Where a seated character goes so its hips rest on the chair cushion: the seat moved
    * SIT_FORWARD towards the desk, at height SIT_HEIGHT.
    */
   sitPosition: Point
@@ -72,12 +72,15 @@ export const DESK_DEPTH = 1.12
 /** Characters are drawn at this fraction of the model scale (MODEL_SCALE in assets.ts). */
 export const CHARACTER_SCALE = 0.85
 /**
- * Minimum distance between any two standing spots. A Kenney mini character at CHARACTER_SCALE is
- * ~1.3 wide and ~0.8 deep, so neighbours on the arc may overlap slightly (arms), never fully.
+ * Minimum distance between any two standing spots. A character at CHARACTER_SCALE is about 0.5 wide
+ * and 0.3 deep (arms down), so neighbours on the arc stand clear of each other.
  */
 export const MIN_SPOT_DISTANCE = 0.9
-/** Seated pose ('sit' clip) on the Kenney office chair, found empirically. */
-export const SIT_HEIGHT = 0.55
+/**
+ * Lift of a seated character above the floor: the sitting clips lower the hips themselves, this puts them on
+ * the Kenney office chair's cushion (found empirically).
+ */
+export const SIT_HEIGHT = 0.1
 export const SIT_FORWARD = 0.12
 /** Distance of the chair from the desk centre: the chair (~0.63 deep) stands clear of the desk edge. */
 export const SEAT_DISTANCE = 1.2

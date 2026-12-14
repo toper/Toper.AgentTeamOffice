@@ -31,7 +31,7 @@ export interface CharacterPlan {
   seated: boolean
   scale: number
   tint: 'base' | 'light'
-  /** The user's colour (shirt); `tint: 'light'` lightens it. */
+  /** The user's colour (the ring under the character); `tint: 'light'` lightens it. */
   color: string
   model: CharacterName
   /** Helpers carry their own small task plate. */

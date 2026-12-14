@@ -239,7 +239,7 @@ describe('syncArrivals', () => {
 
 describe('chosen character', () => {
   it('uses_the_chosen_model_when_known', () => {
-    expect(modelFor(7, 'male-b')).toBe('male-b')
+    expect(modelFor(7, 'male-adult-08')).toBe('male-adult-08')
     expect(modelFor(7, null)).toBe(defaultModelFor(7))
     expect(modelFor(7, undefined)).toBe(defaultModelFor(7))
   })
@@ -249,6 +249,6 @@ describe('chosen character', () => {
   })
 
   it('subagents_differ_from_the_chosen_model', () => {
-    for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) expect(subagentModelFor(7, key, 'female-c')).not.toBe('female-c')
+    for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) expect(subagentModelFor(7, key, 'female-adult-14')).not.toBe('female-adult-14')
   })
 })

@@ -20,7 +20,6 @@ import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskTop, 
 import { createLabel, createPlate } from './labels'
 import type { OfficeLayout } from './layout'
 import { ShelfSpots } from './paths'
-import { ShirtTints } from './tint'
 
 // Classic isometric view: 45° around the vertical axis, ~35.26° down (camera on the (1,1,1) diagonal).
 const VIEW_DIRECTION = new Vector3(1, 1, 1).normalize()
@@ -33,8 +32,8 @@ const MIN_ZOOM = 0.6
 const MAX_ZOOM = 3
 /** While characters only play their in-place clips, frames are drawn at this rate; walking gets every frame. */
 const IDLE_FPS = 24
-/** When everyone is settled (no walking, no smoothed change due), in-place clips run at this rate. */
-const SETTLED_FPS = 8
+/** When everyone is settled (no walking, no smoothed change due, nobody typing), in-place clips run at this rate. */
+const SETTLED_FPS = 12
 /**
  * Longest step fed to animations after a pause (e.g. a frame dropped by the browser). Must exceed the
  * slowest regular frame interval (1 / SETTLED_FPS), or settled animations would run slower than real time.
@@ -104,7 +103,6 @@ export class OfficeScene {
   private readonly characters = new Map<string, Character>()
   /** Characters walking out through the door (no longer in the store). */
   private readonly leaving = new Set<Character>()
-  private readonly tints = new ShirtTints()
   private characterContext?: CharacterContext
   private input: OfficeInput = { sessions: [], subagents: [] }
   /** Characters present at the first sync after a (re)build appear in place; later ones come in through the door. */
@@ -221,7 +219,6 @@ export class OfficeScene {
     canvas.removeEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.removeEventListener('wheel', this.onWheel)
     this.clearRoom()
-    this.tints.dispose()
     this.screenOn.dispose()
     this.screenOff.dispose()
     this.sun.dispose()
@@ -253,7 +250,6 @@ export class OfficeScene {
       assets,
       layout,
       shelves: new ShelfSpots(layout.shelves),
-      tints: this.tints,
       invalidate: () => this.invalidate(),
     }
     this.syncCharacters()
@@ -424,7 +420,7 @@ export class OfficeScene {
     let pending = false
     for (const c of [...this.characters.values(), ...this.leaving]) {
       moving ||= c.moving
-      pending ||= c.pending
+      pending ||= c.pending || c.lively
     }
     const fps = pending ? IDLE_FPS : SETTLED_FPS
     if (this.dirty || moving || (animating && now - this.lastRender >= 1000 / fps)) {

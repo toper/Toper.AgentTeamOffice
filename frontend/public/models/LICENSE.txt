@@ -5,6 +5,8 @@ License: Creative Commons Zero, CC0 (http://creativecommons.org/publicdomain/zer
 
 Packs:
 - Furniture Kit (2.0)   -> furniture/*.glb
-- Mini Characters (2.0) -> characters/*.glb, characters/Textures/colormap.png
 
 The files are unmodified copies of the originals.
+
+The office characters (characters/) are Microsoft Rocketbox avatars under the MIT
+licence; see characters/README.md and characters/LICENSE-ROCKETBOX.md.

@@ -1,8 +1,9 @@
-import { Box3, Group, Mesh, MeshStandardMaterial, Vector3, type AnimationClip, type Material, type Object3D } from 'three'
+import { AnimationClip, Box3, Group, Mesh, MeshStandardMaterial, Vector3, type Bone, type KeyframeTrack, type Material, type Object3D } from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js'
 import { clone as cloneSkinned } from 'three/addons/utils/SkeletonUtils.js'
 
-/** Kenney models are about half our scene scale (a desk is ~0.73 wide natively). */
+/** Kenney furniture is about half our scene scale (a desk is ~0.73 wide natively). Characters are in metres. */
 export const MODEL_SCALE = 2
 
 const MODELS_URL = '/models'
@@ -28,29 +29,50 @@ const FURNITURE = {
 
 export type FurnitureName = keyof typeof FURNITURE
 
+/** Microsoft Rocketbox avatars (MIT, see public/models/characters/README.md), in metres. */
 export const CHARACTERS = [
-  'female-a',
-  'female-b',
-  'female-c',
-  'female-d',
-  'male-a',
-  'male-b',
-  'male-c',
-  'male-d',
+  'business-female-01',
+  'business-female-02',
+  'female-adult-05',
+  'female-adult-14',
+  'female-adult-17',
+  'business-male-05',
+  'business-male-06',
+  'male-adult-02',
+  'male-adult-08',
+  'male-adult-12',
 ] as const
 
 export type CharacterName = (typeof CHARACTERS)[number]
 
+/** Which animation set (skeleton proportions) a model uses. */
+export type CharacterBody = 'female' | 'male'
+
+export const CHARACTER_BODY: Record<CharacterName, CharacterBody> = {
+  'business-female-01': 'female',
+  'business-female-02': 'female',
+  'female-adult-05': 'female',
+  'female-adult-14': 'female',
+  'female-adult-17': 'female',
+  'business-male-05': 'male',
+  'business-male-06': 'male',
+  'male-adult-02': 'male',
+  'male-adult-08': 'male',
+  'male-adult-12': 'male',
+}
+
 /** Names shown in the character picker (profile, admin panel). */
 export const CHARACTER_LABELS: Record<CharacterName, string> = {
-  'female-a': 'Kobieta A',
-  'female-b': 'Kobieta B',
-  'female-c': 'Kobieta C',
-  'female-d': 'Kobieta D',
-  'male-a': 'Mężczyzna A',
-  'male-b': 'Mężczyzna B',
-  'male-c': 'Mężczyzna C',
-  'male-d': 'Mężczyzna D',
+  'business-female-01': 'Ciemny garnitur',
+  'business-female-02': 'Czerwony żakiet',
+  'female-adult-05': 'Różowa koszula',
+  'female-adult-14': 'Beżowa marynarka',
+  'female-adult-17': 'Zielona koszulka',
+  'business-male-05': 'Garnitur z krawatem',
+  'business-male-06': 'Biała koszula',
+  'male-adult-02': 'Beżowy sweter',
+  'male-adult-08': 'Niebieska koszula',
+  'male-adult-12': 'Kurtka jeansowa',
 }
 
 export function isCharacterName(id: string | null | undefined): id is CharacterName {
@@ -83,24 +105,63 @@ export interface OfficeAssets {
   instanceCharacter(template: CharacterTemplate): Object3D
 }
 
-const loader = new GLTFLoader()
-/** Normalised templates per URL: a retry after a partial failure reuses the ones already loaded. */
-const modelCache = new Map<string, Promise<CharacterTemplate>>()
+// Rocketbox models use meshopt-compressed geometry.
+const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
 
-function loadModel(url: string): Promise<CharacterTemplate> {
-  let promise = modelCache.get(url)
+/** Loaded once per URL; a failed load is not cached, so a later call can retry. */
+function cached<T>(cache: Map<string, Promise<T>>, url: string, load: (url: string) => Promise<T>): Promise<T> {
+  let promise = cache.get(url)
   if (!promise) {
-    promise = loader.loadAsync(url).then(gltf => ({ ...normalise(gltf), animations: gltf.animations }))
-    // A failed load is not cached, so a later call can retry.
-    promise.catch(() => modelCache.delete(url))
-    modelCache.set(url, promise)
+    promise = load(url)
+    promise.catch(() => cache.delete(url))
+    cache.set(url, promise)
   }
   return promise
 }
 
-function normalise(gltf: GLTF): ModelTemplate {
+/** Normalised templates per URL: a retry after a partial failure reuses the ones already loaded. */
+const modelCache = new Map<string, Promise<ModelTemplate>>()
+const clipCache = new Map<string, Promise<AnimationClip[]>>()
+const characterCache = new Map<string, Promise<CharacterTemplate>>()
+
+const loadModel = (url: string) => cached(modelCache, url, u => loader.loadAsync(u).then(gltf => normalise(gltf, MODEL_SCALE)))
+
+/** The clips of an animation set, only their bone tracks (the face tracks target morphs our meshes do not bind). */
+const loadClips = (url: string) =>
+  cached(clipCache, url, u =>
+    loader.loadAsync(u).then(gltf => gltf.animations.map(c => new AnimationClip(c.name, c.duration, c.tracks.filter(t => isBoneTrack(t))))),
+  )
+
+const isBoneTrack = (track: KeyframeTrack) => track.name.startsWith('Bip01')
+const PELVIS_POSITION = /^Bip01[_ ]Pelvis\.position$/
+
+/**
+ * The animation set fitted to one model: the pelvis track keeps the clip's height changes (sitting
+ * lowers it) scaled to this model's leg length, but not its forward drift, because Character moves the
+ * whole character itself (walking clips have root motion).
+ */
+export function fitClips(clips: readonly AnimationClip[], pelvisHeight: number): AnimationClip[] {
+  // The set's own standing pelvis height (its idle clip); without one the clips keep their heights.
+  const rigHeight = clips.find(c => c.name === 'idle')?.tracks.find(t => PELVIS_POSITION.test(t.name))?.values[1] ?? 0
+  const ratio = rigHeight > 0 ? pelvisHeight / rigHeight : 1
+  return clips.map(clip => {
+    const track = clip.tracks.find(t => PELVIS_POSITION.test(t.name))
+    if (!track) return clip
+    const values = track.values.slice()
+    for (let i = 0; i < values.length; i += 3) {
+      values[i] = 0
+      values[i + 1] *= ratio
+      values[i + 2] = 0
+    }
+    const fitted = track.clone()
+    fitted.values = values
+    return new AnimationClip(clip.name, clip.duration, clip.tracks.map(t => (t === track ? fitted : t)))
+  })
+}
+
+function normalise(gltf: GLTF, scale: number): ModelTemplate {
   const model = gltf.scene
-  model.scale.setScalar(MODEL_SCALE)
+  model.scale.setScalar(scale)
   model.traverse(o => {
     if (o instanceof Mesh) {
       o.castShadow = true
@@ -116,8 +177,18 @@ function normalise(gltf: GLTF): ModelTemplate {
   return { root, size: box.getSize(new Vector3()) }
 }
 
-/** A character model normalised to scene scale (loaded once, then cached). */
-export const loadCharacter = (name: CharacterName) => loadModel(`${MODELS_URL}/characters/character-${name}.glb`)
+/** A character with the clips of its body type fitted to it (loaded once, then cached). */
+export function loadCharacter(name: CharacterName): Promise<CharacterTemplate> {
+  const url = `${MODELS_URL}/characters/${name}.glb`
+  return cached(characterCache, url, async u => {
+    const [gltf, clips] = await Promise.all([loader.loadAsync(u), loadClips(`${MODELS_URL}/characters/anims-${CHARACTER_BODY[name]}.glb`)])
+    let pelvis = 0
+    gltf.scene.traverse(o => {
+      if ((o as Bone).isBone && /^Bip01[_ ]Pelvis$/.test(o.name)) pelvis = o.position.y
+    })
+    return { ...normalise(gltf, 1), animations: pelvis > 0 ? fitClips(clips, pelvis) : clips }
+  })
+}
 const character = loadCharacter
 
 /**

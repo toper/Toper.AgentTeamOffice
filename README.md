@@ -33,7 +33,8 @@
 Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
 
 - 🪑 **Każdy ma swoje biurko** z wizytówką. Puste biurko oznacza, że tej osoby dziś nie ma.
-- 🧑‍💻 **Postać w koszulce w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów, myśli, czeka na zgodę albo odpoczywa odchylony z rękami za głową.
+- 🧑‍💻 **Realistyczna postać na krążku w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów i czyta, myśli, czeka na zgodę z podniesioną ręką albo odpoczywa rozsiadła na krześle.
+- 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 10 (5 kobiet, 5 mężczyzn, stroje biurowe i codzienne); admin może ją zmienić w panelu. Zmianę od razu widać u wszystkich. Kto nie wybrał, dostaje postać przydzieloną automatycznie.
 - 🧑‍🤝‍🧑 **Subagenci pojawiają się jako osobne postacie** („Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
 - 🏷️ **Nad biurkiem widać, nad czym pracuje dana osoba:** `katalog · gałąź` i tytuł sesji.
 - 💬 **Czat dla oglądających** po prawej stronie biura: każdy zalogowany (także wspólne konto podglądu – z własnym podpisem, oznaczony jako „gość”) może coś napisać, inni widzą to na żywo; serwer trzyma w pamięci ostatnie 100 wiadomości (znikają po restarcie), limit 500 znaków i 1 wiadomość na sekundę na osobę, panel można zwinąć.
@@ -48,10 +49,10 @@ Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. 
 | | Postać… | Kiedy |
 |:-:|---|---|
 | ⌨️ | **siedzi przy komputerze i pisze** | agent edytuje pliki, uruchamia komendy (`Edit`, `Write`, `Bash`, …) |
-| 📚 | **idzie do biblioteczki** | agent czyta i szuka (`Read`, `Grep`, `Glob`, `WebSearch`, `WebFetch`) |
-| 💭 | **odchyla się na krześle i myśli** | model pracuje między wywołaniami narzędzi |
+| 📚 | **idzie do biblioteczki i czyta** | agent czyta i szuka (`Read`, `Grep`, `Glob`, `WebSearch`, `WebFetch`) |
+| 💭 | **siedzi z rękami na biurku i myśli** | model pracuje między wywołaniami narzędzi |
 | ✋ | **podnosi rękę** | agent czeka na zgodę użytkownika |
-| 😌 | **odchyla się na krześle z rękami za głową, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
+| 😌 | **rozsiada się wygodnie na krześle, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
 | 🚪 | **wchodzi / wychodzi drzwiami** | sesja się zaczyna / kończy (albo wygasa po dłuższej ciszy) |
 
 Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`.
@@ -143,7 +144,7 @@ flowchart LR
 | Warstwa | Technologia |
 |---|---|
 | Serwer | ASP.NET Core 10 (Minimal API), SignalR, EF Core + SQLite |
-| Biuro | Vue 3, Three.js (kamera ortograficzna = izometria), modele low-poly [Kenney](https://kenney.nl) (CC0) |
+| Biuro | Vue 3, Three.js (kamera ortograficzna = izometria), meble low-poly [Kenney](https://kenney.nl) (CC0), postacie [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) |
 | Hook | PowerShell 5.1+ (Windows) / bash + curl + jq lub python3 (macOS, Linux) |
 | Wdrożenie | jeden obraz Docker, stack w Portainerze, nginx jako reverse proxy |
 
@@ -315,4 +316,5 @@ Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
 ## 🙏 Inspiracje
 
 - [Gather](https://www.gather.town/): wirtualne biuro, w którym zespół widzi się nawzajem przy biurkach.
-- [Kenney](https://kenney.nl): darmowe modele 3D (CC0).
+- [Kenney](https://kenney.nl): darmowe modele 3D mebli (CC0).
+- [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) w wersji webowej [ch-bas/rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs): realistyczne postacie i ich animacje.
