@@ -31,7 +31,7 @@ const CAMERA_DISTANCE = 60
 const SCREEN_RIGHT = new Vector3(1, 0, -1).normalize()
 const SCREEN_UP_ON_GROUND = new Vector3(-1, 0, -1).normalize().divideScalar(Math.sin(ELEVATION))
 const MIN_ZOOM = 0.6
-const MAX_ZOOM = 3
+const MAX_ZOOM = 12
 /** While characters only play their in-place clips, frames are drawn at this rate; walking gets every frame. */
 const IDLE_FPS = 24
 /** When everyone is settled (no walking, no smoothed change due, nobody typing), in-place clips run at this rate. */
@@ -515,9 +515,17 @@ export class OfficeScene {
 
   private readonly onWheel = (e: WheelEvent) => {
     e.preventDefault()
+    const height = Math.max(1, this.container.clientHeight)
+    const before = this.viewSize / this.camera.zoom / height
     const zoom = this.camera.zoom * Math.exp(-e.deltaY * 0.001)
     this.camera.zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom))
     this.camera.updateProjectionMatrix()
-    this.invalidate()
+    // Zoom towards the pointer: the floor point under it stays put (pan by the change in scale).
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    const shift = before - this.viewSize / this.camera.zoom / height
+    const sx = e.clientX - rect.left - rect.width / 2
+    const sy = e.clientY - rect.top - rect.height / 2
+    this.target.addScaledVector(SCREEN_RIGHT, sx * shift).addScaledVector(SCREEN_UP_ON_GROUND, -sy * shift)
+    this.placeCamera()
   }
 }

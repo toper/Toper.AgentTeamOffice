@@ -29,6 +29,8 @@ const TURN_RATE = 12
 /** Top of the head of a seated character, as a fraction of the standing height (the clip lowers the hips itself). */
 const SEATED_HEAD = 0.8
 const LABEL_GAP = 0.25
+/** How far a raised hand reaches above the head, as a share of the standing height (the bubble goes above it). */
+const RAISED_HAND = 0.22
 /** Used until the model is loaded (a Rocketbox avatar is about this tall in metres). */
 const DEFAULT_HEIGHT = 1.75
 /** The ring on the floor in the user's colour (inner and outer radius, scaled with the character). */
@@ -98,7 +100,7 @@ function angleTo(from: number, to: number) {
 /**
  * One person or subagent in the office. Shows the store state smoothed by StateSmoother: walks
  * between home (chair, stool, arc spot) and a library shelf along planRoute, plays the pose's
- * clips (falling back to idle when the model lacks one), shows a bubble ("…" thinking, "!"
+ * clips (falling back to idle when the model lacks one), shows a bubble ("…" thinking, "?"
  * waiting) and a name tag or, for helpers, a small task plate. The model loads on demand; until
  * then (or if it fails) only the labels show.
  */
@@ -497,7 +499,7 @@ export class Character {
     this.bubble?.element.remove()
     this.bubble = undefined
     if (!text) return
-    this.bubble = createLabel(text, text === '!' ? 'bubble alert' : 'bubble')
+    this.bubble = createLabel(text, text === '?' ? 'bubble alert' : 'bubble')
     this.root.add(this.bubble)
   }
 
@@ -511,6 +513,8 @@ export class Character {
       this.tag.visible = tagVisible
       this.tag.position.set(0, head + LABEL_GAP + (this.plan.tagLift ?? 0), 0)
     }
-    this.bubble?.position.set(0, head + LABEL_GAP + (tagVisible ? 0.45 + (this.plan.tagLift ?? 0) : 0), 0)
+    // A raised hand reaches above the head: the bubble goes over the hand, not onto it.
+    const handUp = this.pose.anim === 'raiseHand' && (posture === 'seated' || posture === 'standing') ? RAISED_HAND * standing : 0
+    this.bubble?.position.set(0, head + LABEL_GAP + Math.max(handUp, tagVisible ? 0.45 + (this.plan.tagLift ?? 0) : 0), 0)
   }
 }
