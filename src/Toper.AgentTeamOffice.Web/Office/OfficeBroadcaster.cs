@@ -98,10 +98,11 @@ public sealed class OfficeBroadcaster(
     private async Task SendBufferedAsync(CancellationToken ct)
     {
         List<OfficeDelta> batch;
-        // Every change of the desk count follows a reload of the user directory, so it is noticed here.
-        var deskCount = users.DeskCount;
         lock (_gate)
         {
+            // Read under the gate: whoever buffered a user delta reloaded the directory first, so the count
+            // read here already includes that user's desk and goes out in the same batch, ahead of it.
+            var deskCount = users.DeskCount;
             if (deskCount != _sentDeskCount) _buffer.Add(new DeskCountChanged(deskCount));
             if (_buffer.Count == 0) return;
             batch = _buffer;

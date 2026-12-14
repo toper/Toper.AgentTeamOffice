@@ -221,6 +221,7 @@ describe('useOfficeStore', () => {
 
       store.applyDelta('deskCountChanged', { deskCount: 'x' })
       store.applyDelta('deskCountChanged', { deskCount: -2 })
+      store.applyDelta('deskCountChanged', { deskCount: 10.5 })
       store.applyDelta('deskCountChanged', null)
       expect(store.deskCount).toBe(10)
       expect(store.users.size).toBe(2)

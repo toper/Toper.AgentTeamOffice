@@ -20,9 +20,10 @@ public sealed class OfficeHub(
         await broadcaster.RunExclusiveAsync(async () =>
         {
             var (sessions, subagents) = state.Live();
+            var (visibleUsers, deskCount) = users.Current;
             var snapshot = new OfficeSnapshot(
-                users.DeskCount,
-                users.All,
+                deskCount,
+                visibleUsers,
                 sessions.Where(s => users.IsVisible(s.UserId)).ToList(),
                 subagents.Where(s => users.IsVisible(s.UserId)).ToList());
             await Clients.Caller.SendAsync("snapshot", snapshot);

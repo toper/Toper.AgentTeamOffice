@@ -18,6 +18,16 @@ public sealed class UserDirectory(IServiceScopeFactory scopes)
 
     public int DeskCount => _snapshot.DeskCount;
 
+    /// <summary>Users and desk count from one load, consistent with each other (for snapshots).</summary>
+    public (IReadOnlyList<UserView> Users, int DeskCount) Current
+    {
+        get
+        {
+            var snapshot = _snapshot;
+            return (snapshot.Users, snapshot.DeskCount);
+        }
+    }
+
     public bool IsVisible(int userId) => _snapshot.Ids.Contains(userId);
 
     public UserView? Find(int userId) => _snapshot.Users.FirstOrDefault(u => u.Id == userId);
