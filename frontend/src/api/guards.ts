@@ -42,7 +42,7 @@ export function isSubagentView(v: unknown): v is SubagentView {
 }
 
 export function isUserView(v: unknown): v is UserView {
-  return isObject(v) && isNum(v.id) && isStr(v.displayName) && isStr(v.color) && isOptNum(v.desk)
+  return isObject(v) && isNum(v.id) && isStr(v.displayName) && isStr(v.color) && isOptNum(v.desk) && isOptStr(v.character)
 }
 
 const isKeyPayload = (v: unknown): v is { key: string } => isObject(v) && isStr(v.key)

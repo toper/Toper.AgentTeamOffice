@@ -305,14 +305,16 @@ export class OfficeScene {
     }
     for (const [id, plan] of plans) {
       const existing = this.characters.get(id)
-      if (existing) {
+      if (existing && existing.modelName === plan.model) {
         existing.update(plan)
         continue
       }
+      // A new model (the user chose another character): swapped in place, without walking in again.
+      existing?.dispose()
       const character = new Character(ctx, plan)
       this.characters.set(id, character)
       this.charactersGroup.add(character.root)
-      if (arrivals.mode === 'enter') character.enter()
+      if (arrivals.mode === 'enter' && !existing) character.enter()
       else character.placeAtHome()
     }
     this.placed = arrivals.placed

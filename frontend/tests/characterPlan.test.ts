@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS } from '../src/scene/assets'
-import { lighten, modelFor, planCharacters, SUBAGENT_SCALE, subagentModelFor, syncArrivals, taskPlate } from '../src/scene/characterPlan'
+import { defaultModelFor, lighten, modelFor, planCharacters, SUBAGENT_SCALE, subagentModelFor, syncArrivals, taskPlate } from '../src/scene/characterPlan'
 import { CHARACTER_SCALE, computeLayout } from '../src/scene/layout'
 import { session, subagent, user } from './fixtures'
 
@@ -219,7 +219,7 @@ describe('colours_and_models', () => {
   it('model_is_deterministic_per_user', () => {
     expect(modelFor(7)).toBe(modelFor(7))
     expect(CHARACTERS).toContain(modelFor(7))
-    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(modelFor)).size).toBeGreaterThan(3)
+    expect(new Set([1, 2, 3, 4, 5, 6, 7, 8].map(id => modelFor(id))).size).toBeGreaterThan(3)
   })
 })
 
@@ -234,5 +234,21 @@ describe('syncArrivals', () => {
 
   it('later_newcomers_enter_through_the_door', () => {
     expect(syncArrivals(true, true)).toEqual({ mode: 'enter', placed: true })
+  })
+})
+
+describe('chosen character', () => {
+  it('uses_the_chosen_model_when_known', () => {
+    expect(modelFor(7, 'male-b')).toBe('male-b')
+    expect(modelFor(7, null)).toBe(defaultModelFor(7))
+    expect(modelFor(7, undefined)).toBe(defaultModelFor(7))
+  })
+
+  it('falls_back_to_the_default_for_an_unknown_id', () => {
+    expect(modelFor(7, 'no-such-model')).toBe(defaultModelFor(7))
+  })
+
+  it('subagents_differ_from_the_chosen_model', () => {
+    for (const key of ['a', 'b', 'c', 'd', 'e', 'f']) expect(subagentModelFor(7, key, 'female-c')).not.toBe('female-c')
   })
 })

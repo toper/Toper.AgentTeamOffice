@@ -149,12 +149,12 @@ public static class AuthEndpoints
                 return Results.Ok(new
                 {
                     Id = 0, Login = principal.FindFirstValue(ClaimTypes.Name), ViewerAccount.DisplayName, Color = ViewerAccount.Color,
-                    Desk = (int?)null, IsAdmin = false, IsPluginAccount = false, IsViewer = true,
+                    Desk = (int?)null, Character = (string?)null, IsAdmin = false, IsPluginAccount = false, IsViewer = true,
                 });
             }
             var id = int.Parse(principal.FindFirstValue(ClaimTypes.NameIdentifier)!);
             var u = await db.Users.AsNoTracking().FirstAsync(x => x.Id == id);
-            return Results.Ok(new { u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.IsAdmin, u.IsPluginAccount, IsViewer = false });
+            return Results.Ok(new { u.Id, u.Login, u.DisplayName, u.Color, u.Desk, u.Character, u.IsAdmin, u.IsPluginAccount, IsViewer = false });
         }).RequireAuthorization();
 
         return app;

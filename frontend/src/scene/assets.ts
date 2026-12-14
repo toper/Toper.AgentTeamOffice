@@ -41,6 +41,22 @@ export const CHARACTERS = [
 
 export type CharacterName = (typeof CHARACTERS)[number]
 
+/** Names shown in the character picker (profile, admin panel). */
+export const CHARACTER_LABELS: Record<CharacterName, string> = {
+  'female-a': 'Kobieta A',
+  'female-b': 'Kobieta B',
+  'female-c': 'Kobieta C',
+  'female-d': 'Kobieta D',
+  'male-a': 'Mężczyzna A',
+  'male-b': 'Mężczyzna B',
+  'male-c': 'Mężczyzna C',
+  'male-d': 'Mężczyzna D',
+}
+
+export function isCharacterName(id: string | null | undefined): id is CharacterName {
+  return typeof id === 'string' && (CHARACTERS as readonly string[]).includes(id)
+}
+
 /** New base colours by Kenney material name, e.g. `{ wood: '#ffffff' }`. */
 export type Recolor = Readonly<Record<string, string>>
 
@@ -100,7 +116,9 @@ function normalise(gltf: GLTF): ModelTemplate {
   return { root, size: box.getSize(new Vector3()) }
 }
 
-const character = (name: CharacterName) => loadModel(`${MODELS_URL}/characters/character-${name}.glb`)
+/** A character model normalised to scene scale (loaded once, then cached). */
+export const loadCharacter = (name: CharacterName) => loadModel(`${MODELS_URL}/characters/character-${name}.glb`)
+const character = loadCharacter
 
 /**
  * Recoloured material clones per template material and colour. They live as long as the shared

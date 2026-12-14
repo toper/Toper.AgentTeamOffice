@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { changePassword, listMyKeys, revokeMyKey } from '../api/profile'
+import { changePassword, listMyKeys, revokeMyKey, setMyCharacter } from '../api/profile'
 import type { ApiKeyView } from '../api/types'
+import CharacterPicker from '../components/CharacterPicker.vue'
 import NewKeyModal from '../components/NewKeyModal.vue'
 import { errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
 import { passwordChangeErrors, validatePasswordChange, type PasswordChangeErrors } from '../profile/profileLogic'
+import { defaultModelFor } from '../scene/characterPlan'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -57,6 +59,26 @@ async function submitPassword() {
   }
 }
 
+const characterBusy = ref(false)
+const characterError = ref('')
+const characterSaved = ref(false)
+
+async function chooseCharacter(id: string | null) {
+  if (!auth.me || characterBusy.value) return
+  characterBusy.value = true
+  characterError.value = ''
+  characterSaved.value = false
+  try {
+    await setMyCharacter(id)
+    auth.me.character = id
+    characterSaved.value = true
+  } catch (e) {
+    characterError.value = errorMessage(e, 'Nie udało się zapisać postaci')
+  } finally {
+    characterBusy.value = false
+  }
+}
+
 onMounted(loadKeys)
 </script>
 
@@ -67,6 +89,19 @@ onMounted(loadKeys)
       {{ auth.me?.displayName }} ({{ auth.me?.login }}) ·
       {{ auth.me?.desk ? `biurko ${auth.me.desk}` : 'bez biurka – nie pojawisz się w biurze' }}
     </p>
+
+    <section v-if="auth.me">
+      <h2>Postać w biurze</h2>
+      <p class="muted">Wybierz, jak wyglądasz przy biurku. Zmianę od razu widać u wszystkich oglądających biuro.</p>
+      <CharacterPicker
+        :model-value="auth.me.character"
+        :default-id="defaultModelFor(auth.me.id)"
+        :disabled="characterBusy"
+        @choose="chooseCharacter"
+      />
+      <p v-if="characterError" class="error" role="alert">{{ characterError }}</p>
+      <p v-else-if="characterSaved" class="muted" aria-live="polite">Zapisano.</p>
+    </section>
 
     <section>
       <h2>Klucze API</h2>

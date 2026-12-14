@@ -3,6 +3,8 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Toper.AgentTeamOffice.Web.Auth;
 using Toper.AgentTeamOffice.Web.Data;
+using Toper.AgentTeamOffice.Web.Ingest;
+using Toper.AgentTeamOffice.Web.Office;
 
 namespace Toper.AgentTeamOffice.Web.Profile;
 
@@ -13,6 +15,7 @@ public static class ProfileEndpoints
     public sealed record CreateKeyRequest(string? Name);
     public sealed record ChangePasswordRequest(string? Current, string? New);
     public sealed record HookConfigRequest(string? Os, string? Key);
+    public sealed record CharacterRequest(string? Character);
 
     private static readonly string HooksDir = Path.Combine(AppContext.BaseDirectory, "hooks");
 
@@ -108,6 +111,11 @@ public static class ProfileEndpoints
                 Instructions = Instructions(body.Os!, scriptUrl, publicUrlConfigured, IsInsecureRemote(publicUrl)),
             });
         });
+
+        // Plugin accounts may choose their character too (it is not a credential).
+        group.MapPut("/character", (CharacterRequest body, ClaimsPrincipal principal, AppDbContext db,
+            UserDirectory directory, IOfficeSink sink) =>
+            Characters.SetAsync(db, directory, sink, UserId(principal), body.Character));
 
         app.MapGet("/hooks/{file}", (string file) =>
             file is "ato-hook.ps1" or "ato-hook.sh"

@@ -2,7 +2,7 @@ import { AnimationClip, AnimationMixer, Group, Quaternion, SkinnedMesh, Vector3,
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
 import type { ActorState } from '../api/types'
 import { BROWSE_CYCLE, BROWSE_STEP_SECONDS, clipLayers, poseFor, resolveClip, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
-import type { CharacterTemplate, OfficeAssets } from './assets'
+import type { CharacterName, CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
 import { createLabel, createPlate } from './labels'
 import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
@@ -159,6 +159,11 @@ export class Character {
 
   get id(): string {
     return this.plan.id
+  }
+
+  /** The model this character was built with (a different model needs a new Character). */
+  get modelName(): CharacterName {
+    return this.plan.model
   }
 
   /** The pose shown now (the desk's monitor follows the main character's). */

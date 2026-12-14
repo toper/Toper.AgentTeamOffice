@@ -13,7 +13,7 @@ import {
 } from '../src/admin/adminLogic'
 
 function adminUser(id: number, extra: Partial<AdminUser> = {}): AdminUser {
-  return { id, login: `u${id}`, displayName: `Osoba ${id}`, color: '#336699', desk: null, isAdmin: false, isActive: true, keyCount: 0, isPluginAccount: false, ...extra }
+  return { id, login: `u${id}`, displayName: `Osoba ${id}`, color: '#336699', desk: null, character: null, isAdmin: false, isActive: true, keyCount: 0, isPluginAccount: false, ...extra }
 }
 
 const users = [adminUser(1, { desk: 1, isAdmin: true }), adminUser(2, { desk: 3 }), adminUser(3)]

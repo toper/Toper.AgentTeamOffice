@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { createUser, getSettings, listAllKeys, listUsers, resetPassword, revokeAnyKey, updateUser } from '../api/admin'
+import { createUser, getSettings, listAllKeys, listUsers, resetPassword, revokeAnyKey, setUserCharacter, updateUser } from '../api/admin'
 import type { AdminKey, AdminUser } from '../api/types'
 import {
   deskOptions,
@@ -17,6 +17,8 @@ import {
 } from '../admin/adminLogic'
 import { errorCode, errorMessage, errorStatus } from '../errors'
 import { formatDateTime, keyStatus } from '../keys'
+import { CHARACTER_LABELS, CHARACTERS } from '../scene/assets'
+import { defaultModelFor } from '../scene/characterPlan'
 import { useAuthStore } from '../stores/auth'
 
 const auth = useAuthStore()
@@ -47,6 +49,8 @@ onMounted(load)
 
 // ---- add / edit user ----
 const editor = ref<{ mode: 'create' | 'edit'; id: number | null; form: UserForm } | null>(null)
+/** Character in the edit form ('' = default); saved separately, only when changed. */
+const editorCharacter = ref('')
 const errors = ref<UserFormErrors>({})
 const saving = ref(false)
 
@@ -70,6 +74,7 @@ function startCreate() {
 
 function startEdit(u: AdminUser) {
   editor.value = { mode: 'edit', id: u.id, form: userToForm(u) }
+  editorCharacter.value = u.character ?? ''
   errors.value = {}
 }
 
@@ -85,6 +90,8 @@ async function save() {
       await createUser({ login: f.login.trim(), displayName: f.displayName.trim(), password: f.password, color: f.color, desk: f.desk, isAdmin: f.isAdmin })
     } else {
       await updateUser(e.id!, { displayName: f.displayName.trim(), color: f.color, desk: f.desk, isAdmin: f.isAdmin, isActive: f.isActive })
+      const before = users.value.find(u => u.id === e.id)?.character ?? ''
+      if (editorCharacter.value !== before) await setUserCharacter(e.id!, editorCharacter.value || null)
     }
     const savedSelf = e.id !== null && e.id === auth.me?.id
     editor.value = null
@@ -205,6 +212,19 @@ async function revoke(k: AdminKey) {
           <span v-if="!settingsLoaded" class="muted">Wczytywanie liczby biurek…</span>
           <span v-else-if="editor.form.desk === null" class="warning">Bez biurka użytkownik nie pojawi się w biurze.</span>
           <span v-if="errors.desk" class="field-error">{{ errors.desk }}</span>
+        </label>
+        <label v-if="editor.mode === 'edit'">
+          Postać
+          <select v-model="editorCharacter">
+            <option value="">Domyślna ({{ CHARACTER_LABELS[defaultModelFor(editor.id!)] }})</option>
+            <option v-for="c in CHARACTERS" :key="c" :value="c">{{ CHARACTER_LABELS[c] }}</option>
+            <option
+              v-if="editorCharacter && !(CHARACTERS as readonly string[]).includes(editorCharacter)"
+              :value="editorCharacter"
+            >
+              {{ editorCharacter }} (nieznana)
+            </option>
+          </select>
         </label>
         <label v-if="!editingPluginAccount" class="inline">
           <input v-model="editor.form.isAdmin" type="checkbox" :disabled="isSelf" /> Administrator

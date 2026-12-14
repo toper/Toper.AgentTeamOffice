@@ -42,7 +42,8 @@ public sealed record SubagentView(
     string State,
     DateTimeOffset LastEventAt);
 
-public sealed record UserView(int Id, string DisplayName, string Color, int? Desk);
+/// <summary><see cref="Character"/>: chosen model id, or null (clients pick one from the id).</summary>
+public sealed record UserView(int Id, string DisplayName, string Color, int? Desk, string? Character = null);
 
 public sealed record OfficeSnapshot(
     int DeskCount,
