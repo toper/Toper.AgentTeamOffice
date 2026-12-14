@@ -16,7 +16,7 @@ import type { SessionView, SubagentView, UserView } from '../api/types'
 import { loadAssets, type OfficeAssets } from './assets'
 import { Character, type CharacterContext } from './Character'
 import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
-import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
+import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildLogo, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
 import { createLabel, createPlate } from './labels'
 import type { OfficeLayout } from './layout'
 import { ShelfSpots } from './paths'
@@ -245,7 +245,12 @@ export class OfficeScene {
       this.desks.set(slot.index, desk)
       this.updatePlate(desk, this.owners.get(slot.index) ?? null)
     }
-    this.roomGroup.add(buildLibrary(assets, layout), buildKitchen(assets, layout), buildDecor(assets, layout))
+    this.roomGroup.add(
+      buildLibrary(assets, layout),
+      buildLogo(this.track, assets, layout),
+      buildKitchen(assets, layout),
+      buildDecor(assets, layout),
+    )
     this.characterContext = {
       assets,
       layout,
