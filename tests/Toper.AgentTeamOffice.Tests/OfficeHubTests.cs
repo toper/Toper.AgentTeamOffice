@@ -68,7 +68,7 @@ public class OfficeHubTests
     }
 
     private const string ReadEvent =
-        """{"event":"PreToolUse","sessionId":"s1","tool":"Read","folder":"app"}""";
+        """{"event":"PreToolUse","sessionId":"s1","tool":"Read","folder":"tajny-klient","branch":"tajna-galaz","title":"tajny tytul"}""";
 
     [Fact]
     public async Task Anonymous_connection_is_rejected()
@@ -95,7 +95,7 @@ public class OfficeHubTests
         Assert.Equal(DeskPlan.MinDesks, snapshot.GetProperty("deskCount").GetInt32());
         Assert.Equal(userId, Assert.Single(snapshot.GetProperty("users").EnumerateArray()).GetProperty("id").GetInt32());
         var session = Assert.Single(snapshot.GetProperty("sessions").EnumerateArray());
-        Assert.Equal("app", session.GetProperty("folder").GetString());
+        Assert.DoesNotContain("tajn", session.GetRawText());
         Assert.Equal(ActorState.Library, session.GetProperty("state").GetString());
     }
 
@@ -111,7 +111,7 @@ public class OfficeHubTests
         Ingest(app, userId, ReadEvent);
         var payload = await NextAsync(updates, app, BroadcastStep);
 
-        Assert.Equal("app", payload.GetProperty("folder").GetString());
+        Assert.DoesNotContain("tajn", payload.GetRawText());
         Assert.Equal(ActorState.Library, payload.GetProperty("state").GetString());
         Assert.Equal(userId, payload.GetProperty("userId").GetInt32());
     }

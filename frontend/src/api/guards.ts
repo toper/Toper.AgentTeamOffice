@@ -20,9 +20,6 @@ export function isSessionView(v: unknown): v is SessionView {
     isStr(v.key) &&
     isNum(v.userId) &&
     isStr(v.sessionId) &&
-    isOptStr(v.folder) &&
-    isOptStr(v.branch) &&
-    isOptStr(v.title) &&
     isState(v.state) &&
     isStr(v.lastEventAt)
   )

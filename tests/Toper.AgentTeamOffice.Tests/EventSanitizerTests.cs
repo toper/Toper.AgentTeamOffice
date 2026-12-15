@@ -4,25 +4,24 @@ namespace Toper.AgentTeamOffice.Tests;
 
 public class EventSanitizerTests
 {
-    private static HookEventDto Dto(string? ev = "PreToolUse", string? session = "s1", string? title = null, string? folder = null) =>
-        new(1, ev, session, null, null, null, null, folder, null, title, null, null);
+    private static HookEventDto Dto(string? ev = "PreToolUse", string? session = "s1", string? tool = null) =>
+        new(1, ev, session, null, null, tool, null, null, null);
 
     [Fact]
     public void Strips_control_chars_and_trims()
     {
-        var e = EventSanitizer.Sanitize(Dto(title: "  Ti\u0007tle\r\nline\t ", folder: "\u001b[31mapp"));
+        var e = EventSanitizer.Sanitize(Dto(tool: "  Ti\u0007tle\r\nline\t "));
 
         Assert.NotNull(e);
-        Assert.Equal("Titleline", e.Title);
-        Assert.Equal("[31mapp", e.Folder);
+        Assert.Equal("Titleline", e.Tool);
     }
 
     [Fact]
     public void Truncates_to_120()
     {
-        var e = EventSanitizer.Sanitize(Dto(title: new string('x', 500)));
+        var e = EventSanitizer.Sanitize(Dto(tool: new string('x', 500)));
 
-        Assert.Equal(120, e!.Title!.Length);
+        Assert.Equal(120, e!.Tool!.Length);
     }
 
     [Fact]
@@ -39,17 +38,17 @@ public class EventSanitizerTests
     [Fact]
     public void Keeps_polish_characters()
     {
-        var e = EventSanitizer.Sanitize(Dto(title: "Zażółć gęślą jaźń"));
+        var e = EventSanitizer.Sanitize(Dto(tool: "Zażółć gęślą jaźń"));
 
-        Assert.Equal("Zażółć gęślą jaźń", e!.Title);
+        Assert.Equal("Zażółć gęślą jaźń", e!.Tool);
     }
 
     [Fact]
     public void Empty_after_cleaning_becomes_null()
     {
-        var e = EventSanitizer.Sanitize(Dto(title: " \t\n "));
+        var e = EventSanitizer.Sanitize(Dto(tool: " \t\n "));
 
-        Assert.Null(e!.Title);
+        Assert.Null(e!.Tool);
     }
 
     [Theory]
@@ -72,19 +71,5 @@ public class EventSanitizerTests
     public void Rejects_colon_in_session_or_agent_id(string session, string? agentId)
     {
         Assert.Null(EventSanitizer.Sanitize(Dto(session: session) with { AgentId = agentId }));
-    }
-
-    [Theory]
-    [InlineData(@"C:\Projekty\tajne\api\", "api")]
-    [InlineData("/home/ala/tajne/proj", "proj")]
-    [InlineData("/home/ala/proj//", "proj")]
-    [InlineData("proj", "proj")]
-    [InlineData(@"\\/", null)]
-    public void Folder_is_reduced_to_the_last_path_segment(string folder, string? expected)
-    {
-        var e = EventSanitizer.Sanitize(Dto(folder: folder));
-
-        Assert.NotNull(e);
-        Assert.Equal(expected, e.Folder);
     }
 }

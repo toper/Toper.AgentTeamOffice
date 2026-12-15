@@ -49,7 +49,6 @@ public class IngestTests
         var session = Assert.Single(sessions);
         Assert.Equal(userId, session.UserId);
         Assert.Equal(ActorState.Library, session.State);
-        Assert.Equal("app", session.Folder);
     }
 
     [Fact]

@@ -10,9 +10,8 @@ public class OfficeStateTests
     private readonly OfficeState _state = new(new ToolClassifier(), new OfficeOptions());
 
     private static HookEvent Ev(string name, string session = "s1", string? agentId = null, string? agentType = null,
-        string? tool = null, string? notification = null, string? folder = null, string? branch = null,
-        string? title = null) =>
-        new(name, session, agentId, agentType, tool, notification, folder, branch, title);
+        string? tool = null, string? notification = null) =>
+        new(name, session, agentId, agentType, tool, notification);
 
     private SessionView Session(int userId = 1, string session = "s1") =>
         _state.Live().Item1.Single(s => s.Key == $"{userId}:{session}");
@@ -62,43 +61,28 @@ public class OfficeStateTests
     [Fact]
     public void Tool_event_without_SessionStart_creates_session_lazily()
     {
-        var deltas = _state.Apply(7, Ev("PreToolUse", session: "zz", tool: "Edit", folder: "repo"), T0);
+        var deltas = _state.Apply(7, Ev("PreToolUse", session: "zz", tool: "Edit"), T0);
 
         var s = Session(7, "zz");
         Assert.Equal("7:zz", s.Key);
         Assert.Equal(ActorState.Computer, s.State);
-        Assert.Equal("repo", s.Folder);
         Assert.IsType<SessionUpdated>(Assert.Single(deltas));
     }
 
     [Fact]
-    public void SessionStart_sets_idle_and_updates_folder_and_branch()
+    public void SessionStart_sets_idle()
     {
         _state.Apply(1, Ev("UserPromptSubmit"), T0);
-        _state.Apply(1, Ev("SessionStart", folder: "f", branch: "main"), T0);
+        _state.Apply(1, Ev("SessionStart"), T0);
 
-        var s = Session();
-        Assert.Equal(ActorState.Idle, s.State);
-        Assert.Equal("f", s.Folder);
-        Assert.Equal("main", s.Branch);
+        Assert.Equal(ActorState.Idle, Session().State);
     }
 
     [Fact]
-    public void UserPromptSubmit_sets_thinking_and_title()
+    public void UserPromptSubmit_sets_thinking()
     {
-        _state.Apply(1, Ev("UserPromptSubmit", folder: "f", branch: "b", title: "Fix bug"), T0);
-        var s = Session();
-        Assert.Equal(ActorState.Thinking, s.State);
-        Assert.Equal("Fix bug", s.Title);
-        Assert.Equal("f", s.Folder);
-        Assert.Equal("b", s.Branch);
-    }
-
-    [Fact]
-    public void Title_is_taken_only_from_UserPromptSubmit()
-    {
-        _state.Apply(1, Ev("PreToolUse", tool: "Bash", title: "ignored"), T0);
-        Assert.Null(Session().Title);
+        _state.Apply(1, Ev("UserPromptSubmit"), T0);
+        Assert.Equal(ActorState.Thinking, Session().State);
     }
 
     [Fact]
@@ -278,23 +262,10 @@ public class OfficeStateTests
     }
 
     [Fact]
-    public void Empty_branch_does_not_erase_known_branch()
-    {
-        _state.Apply(1, Ev("UserPromptSubmit", folder: "f", branch: "main", title: "t"), T0);
-        _state.Apply(1, Ev("UserPromptSubmit", folder: "", branch: "", title: ""), T0);
-        _state.Apply(1, Ev("PreToolUse", tool: "Bash", folder: null, branch: null), T0);
-
-        var s = Session();
-        Assert.Equal("main", s.Branch);
-        Assert.Equal("f", s.Folder);
-        Assert.Equal("t", s.Title);
-    }
-
-    [Fact]
     public void Repeated_identical_event_emits_no_delta()
     {
-        var first = _state.Apply(1, Ev("PreToolUse", tool: "Read", folder: "f"), T0);
-        var second = _state.Apply(1, Ev("PreToolUse", tool: "Read", folder: "f"), T0.AddSeconds(2));
+        var first = _state.Apply(1, Ev("PreToolUse", tool: "Read"), T0);
+        var second = _state.Apply(1, Ev("PreToolUse", tool: "Read"), T0.AddSeconds(2));
 
         Assert.Single(first);
         Assert.Empty(second);

@@ -7,9 +7,6 @@ export interface SessionView {
   key: string
   userId: number
   sessionId: string
-  folder: string | null
-  branch: string | null
-  title: string | null
   state: ActorState
   lastEventAt: string
 }

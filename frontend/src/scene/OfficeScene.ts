@@ -6,9 +6,7 @@ import {
   MeshStandardMaterial,
   OrthographicCamera,
   PCFShadowMap,
-  Raycaster,
   Scene,
-  Vector2,
   Vector3,
   WebGLRenderer,
 } from 'three'
@@ -119,10 +117,6 @@ export class OfficeScene {
   private readonly screenOn = new MeshStandardMaterial({ color: '#d9efff', emissive: '#8fcfff', emissiveIntensity: 0.6, roughness: 0.4 })
   private readonly screenOff = new MeshStandardMaterial({ color: '#3b4047', roughness: 0.6 })
   private drag?: { x: number; y: number }
-  /** Character under the pointer (its details are shown) and the ray used to find it. */
-  private hovered?: Character
-  private readonly raycaster = new Raycaster()
-  private readonly pointer = new Vector2()
 
   constructor(container: HTMLElement) {
     this.container = container
@@ -158,7 +152,6 @@ export class OfficeScene {
     canvas.addEventListener('pointercancel', this.onPointerUp)
     canvas.addEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.addEventListener('wheel', this.onWheel, { passive: false })
-    canvas.addEventListener('pointerleave', this.onPointerLeave)
     document.addEventListener('visibilitychange', this.onVisibilityChange)
 
     this.resizeObserver = new ResizeObserver(() => this.resize())
@@ -233,7 +226,6 @@ export class OfficeScene {
     canvas.removeEventListener('pointercancel', this.onPointerUp)
     canvas.removeEventListener('lostpointercapture', this.onLostPointerCapture)
     canvas.removeEventListener('wheel', this.onWheel)
-    canvas.removeEventListener('pointerleave', this.onPointerLeave)
     this.clearRoom()
     this.screenOn.dispose()
     this.screenOff.dispose()
@@ -277,7 +269,6 @@ export class OfficeScene {
   }
 
   private clearRoom() {
-    this.hovered = undefined
     for (const character of [...this.characters.values(), ...this.leaving]) character.dispose()
     this.characters.clear()
     this.leaving.clear()
@@ -313,7 +304,6 @@ export class OfficeScene {
 
     for (const [id, character] of this.characters) {
       if (plans.has(id)) continue
-      if (character === this.hovered) this.setHovered(undefined)
       this.characters.delete(id)
       this.leaving.add(character)
       character.leave(() => {
@@ -332,7 +322,6 @@ export class OfficeScene {
       this.characters.set(id, character)
       this.charactersGroup.add(character.root)
       if (existing) {
-        if (existing === this.hovered) this.setHovered(undefined)
         character.takePlaceOf(existing)
         existing.dispose()
       } else if (arrivals.mode === 'enter') character.enter()
@@ -465,8 +454,7 @@ export class OfficeScene {
   }
 
   private readonly onPointerMove = (e: PointerEvent) => {
-    if (!e.isPrimary) return
-    if (!this.drag) return this.hoverAt(e.clientX, e.clientY)
+    if (!e.isPrimary || !this.drag) return
     const worldPerPixel = this.viewSize / this.camera.zoom / Math.max(1, this.container.clientHeight)
     const dx = (e.clientX - this.drag.x) * worldPerPixel
     const dy = (e.clientY - this.drag.y) * worldPerPixel
@@ -474,25 +462,6 @@ export class OfficeScene {
     // Dragging moves the floor with the pointer, so the view target moves the other way.
     this.target.addScaledVector(SCREEN_RIGHT, -dx).addScaledVector(SCREEN_UP_ON_GROUND, dy)
     this.placeCamera()
-  }
-
-  private readonly onPointerLeave = () => this.setHovered(undefined)
-
-  /** Shows the details of the character under the pointer (the nearest one when several overlap). */
-  private hoverAt(clientX: number, clientY: number) {
-    const rect = this.renderer.domElement.getBoundingClientRect()
-    this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1)
-    this.raycaster.setFromCamera(this.pointer, this.camera)
-    const areas = [...this.characters.values()].filter(c => !c.isLeaving).map(c => c.hitArea)
-    const [hit] = this.raycaster.intersectObjects(areas, false)
-    this.setHovered(hit?.object.userData.character as Character | undefined)
-  }
-
-  private setHovered(character: Character | undefined) {
-    if (character === this.hovered) return
-    this.hovered?.setHovered(false)
-    character?.setHovered(true)
-    this.hovered = character
   }
 
   private readonly onLostPointerCapture = () => {

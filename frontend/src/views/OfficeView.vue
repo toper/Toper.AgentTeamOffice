@@ -2,7 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { connectOffice, type OfficeConnection } from '../api/officeHub'
-import type { ActorState, SessionView, UserView } from '../api/types'
+import type { ActorState, UserView } from '../api/types'
 import ChatPanel from '../components/ChatPanel.vue'
 import { buildDeskModel } from '../office/deskModel'
 import { computeLayout } from '../scene/layout'
@@ -38,8 +38,6 @@ const desks = computed(() =>
 )
 
 const appVersion = __APP_VERSION__
-
-const task = (s: SessionView) => [s.folder, s.branch].filter(Boolean).join(' · ') || s.sessionId
 
 const sceneHost = ref<HTMLElement>()
 /** Set while the scene cannot be shown: the text list becomes visible with this message. */
@@ -143,13 +141,10 @@ onUnmounted(() => {
             <li v-for="{ user, model } in desks" :key="user.id">
               <strong :style="{ color: user.color }">Biurko {{ user.desk }} – {{ user.displayName }}</strong>
               <template v-if="model.main">
-                <div>
-                  {{ task(model.main) }} — {{ stateLabels[model.main.state] }}
-                  <div v-if="model.main.title" class="title">{{ model.main.title }}</div>
-                </div>
+                <div>{{ stateLabels[model.main.state] }}</div>
                 <ul>
                   <li v-for="h in model.helpers" :key="h.key">
-                    pomocnik: {{ task(h) }} — {{ stateLabels[h.state] }}<span v-if="h.title"> ({{ h.title }})</span>
+                    pomocnik — {{ stateLabels[h.state] }}
                   </li>
                   <li v-for="a in model.subagents" :key="a.key">
                     subagent {{ a.agentType ?? a.agentId }} — {{ stateLabels[a.state] }}
@@ -210,8 +205,7 @@ onUnmounted(() => {
   box-shadow: var(--shadow-soft);
   overflow: hidden;
 }
-.scene :deep(.character-label .tag-name) {
-  display: block;
+.scene :deep(.character-label) {
   padding: 0 0.35rem;
   border-radius: 4px;
   background: rgb(43 43 43 / 0.72);
@@ -219,52 +213,13 @@ onUnmounted(() => {
   font-size: 0.72rem;
   white-space: nowrap;
 }
-.scene :deep(.character-label.subagent .tag-name) {
+.scene :deep(.character-label.subagent) {
   font-size: 0.62rem;
-}
-/* Only the name is shown; the rest appears while the pointer is over the tag or the character, above everything else. */
-.scene :deep(.tag.has-details) {
-  pointer-events: auto;
-  cursor: default;
-}
-.scene :deep(.tag:hover),
-.scene :deep(.tag.hovered) {
-  z-index: 100000 !important;
-}
-.scene :deep(.tag-details) {
-  display: none;
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  transform: translateX(-50%);
-  margin-top: 0.25rem;
-  width: max-content;
-  max-width: 18rem;
-  padding: 0.3rem 0.55rem;
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.75rem;
-  line-height: 1.3;
-  text-align: center;
-  white-space: normal;
-  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
-}
-.scene :deep(.tag-details > :first-child) {
-  font-weight: 600;
-}
-.scene :deep(.tag:hover .tag-details),
-.scene :deep(.tag.hovered .tag-details) {
-  display: block;
 }
 /* Zoomed out: subagent tags are dropped, so the people's names do not cover each other. */
 .scene :deep(.far .character-label.subagent),
 .scene :deep(.compact .character-label.subagent) {
   display: none;
-}
-.scene :deep(.far .character-label.subagent.hovered),
-.scene :deep(.compact .character-label.subagent.hovered) {
-  display: block;
 }
 /* Pinned to the same point as the name, so it sits right above it however far the view is zoomed. */
 .scene :deep(.bubble) {
@@ -310,7 +265,6 @@ footer {
 .desks > li {
   margin: 0.75rem 0;
 }
-.title,
 .empty {
   color: var(--text-3);
 }

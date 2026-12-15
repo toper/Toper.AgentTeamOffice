@@ -9,22 +9,12 @@ export const SUBAGENT_SCALE = 0.75 * CHARACTER_SCALE
 export const SUBAGENT_LIGHTEN = 0.35
 /** Every other subagent on the arc has its name tag this much higher. */
 const SUBAGENT_TAG_LIFT = 0.32
-/** Task titles longer than this are shortened on the plates (the tooltip has them in full). */
-const TITLE_MAX = 40
-
-export interface TaskPlate {
-  line1: string
-  line2: string | null
-  tooltip: string
-}
 
 export interface CharacterPlan {
   /** Session key (main, helper) or subagent key. */
   id: string
   kind: 'main' | 'helper' | 'subagent'
-  /** Full description (used as the hover details of subagents). */
-  label: string
-  /** Short text always shown over the character: the person's name, or the agent type of a subagent. */
+  /** The only text shown over the character: the person's name, or the agent type of a subagent. */
   name: string
   state: ActorState
   /** Where the character belongs: on the chair (main), beside it (helper) or on the arc (subagent). */
@@ -37,8 +27,6 @@ export interface CharacterPlan {
   /** The user's colour (the ring under the character); `tint: 'light'` lightens it. */
   color: string
   model: CharacterName
-  /** What the session works on: the hover details of main characters and helpers. */
-  plate?: TaskPlate
   /** Extra height of the name tag (neighbouring subagents alternate, so their tags do not collide). */
   tagLift?: number
 }
@@ -55,18 +43,6 @@ export interface DeskPlan {
   /** Subagents beyond the visible ones ("+N"). */
   overflow: number
   memory: DeskMemory
-}
-
-const shorten = (text: string) => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX - 1)}…` : text)
-
-/** Line 1 `folder · branch`, line 2 the title (shortened); no title → one line. */
-export function taskPlate(session: SessionView): TaskPlate {
-  const line1 = [session.folder, session.branch].filter(Boolean).join(' · ') || 'sesja'
-  return {
-    line1,
-    line2: session.title ? shorten(session.title) : null,
-    tooltip: session.title ? `${line1}\n${session.title}` : line1,
-  }
 }
 
 /** The model of everyone who has not chosen one (the man in the white shirt). */
@@ -149,7 +125,6 @@ export function planCharacters(
       ...base,
       id: main.key,
       kind: 'main',
-      label: user.displayName,
       name: user.displayName,
       state: main.state,
       home: slot.sitPosition,
@@ -157,7 +132,6 @@ export function planCharacters(
       seated: true,
       scale: CHARACTER_SCALE,
       tint: 'base',
-      plate: taskPlate(main),
     },
   ]
 
@@ -166,13 +140,10 @@ export function planCharacters(
   for (const s of helpers) {
     const spot = slot.helperSpots[memory.helpers.get(s.key) ?? -1]
     if (!spot) continue
-    const label = `${user.displayName} · ${s.folder ?? 'sesja'}`
-    const plate = taskPlate(s)
     characters.push({
       ...base,
       id: s.key,
       kind: 'helper',
-      label,
       name: user.displayName,
       state: s.state,
       home: spot.position,
@@ -180,7 +151,6 @@ export function planCharacters(
       seated: false,
       scale: CHARACTER_SCALE,
       tint: 'base',
-      plate: { line1: s.branch ? `${label} · ${s.branch}` : label, line2: plate.line2, tooltip: plate.tooltip },
     })
   }
 
@@ -201,7 +171,6 @@ export function planCharacters(
       tagLift: index % 2 ? SUBAGENT_TAG_LIFT : 0,
       id: a.key,
       kind: 'subagent',
-      label: `${user.displayName} · ${a.agentType ?? 'agent'}`,
       name: a.agentType ?? 'agent',
       state: a.state,
       home: spot.position,
