@@ -210,16 +210,6 @@ onUnmounted(() => {
   box-shadow: var(--shadow-soft);
   overflow: hidden;
 }
-.scene :deep(.desk-plate .tag-name) {
-  display: block;
-  padding: 0.1rem 0.55rem;
-  border-radius: 999px;
-  color: #fff;
-  font-size: 0.8rem;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 0.2);
-}
 .scene :deep(.character-label .tag-name) {
   display: block;
   padding: 0 0.35rem;
@@ -276,7 +266,9 @@ onUnmounted(() => {
 .scene :deep(.compact .character-label.subagent.hovered) {
   display: block;
 }
+/* Pinned to the same point as the name, so it sits right above it however far the view is zoomed. */
 .scene :deep(.bubble) {
+  margin-top: -1.45rem;
   min-width: 1.4rem;
   padding: 0 0.3rem;
   border-radius: 999px;

@@ -13,14 +13,15 @@ import {
   WebGLRenderer,
 } from 'three'
 import { CSS2DRenderer, type CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
-import type { Mesh } from 'three'
+import type { Mesh, MeshBasicMaterial, PlaneGeometry } from 'three'
 import type { SessionView, SubagentView, UserView } from '../api/types'
 import { loadAssets, type OfficeAssets } from './assets'
 import { Character, type CharacterContext } from './Character'
-import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory, type TaskPlate } from './characterPlan'
+import { planCharacters, syncArrivals, type CharacterPlan, type DeskMemory } from './characterPlan'
 import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildLogo, buildRoom, deskTop, monitorScreens, PALETTE, type Track } from './furnishing'
-import { createLabel, createTag } from './labels'
+import { createLabel } from './labels'
 import type { OfficeLayout } from './layout'
+import { createNamePlate, disposeNamePlate } from './namePlate'
 import { ShelfSpots } from './paths'
 
 // Classic isometric view: 45° around the vertical axis, ~35.26° down (camera on the (1,1,1) diagonal).
@@ -45,9 +46,10 @@ const MAX_FRAME_SECONDS = 2.5 / SETTLED_FPS
 const FAR_ZOOM = 1.5
 /** Below this zoom subagent name tags are hidden (CSS class `compact`), so the arc stays readable. */
 const SUBAGENT_LABEL_ZOOM = 2
-/** The desk plate on the side panel: share of the desk height, and distance out from the panel. */
+/** The desk plate on the side panel: its height and largest width as shares of the panel's, and distance out from it. */
 const PLATE_HEIGHT = 0.55
-const PLATE_OFFSET = 0.03
+const PLATE_MAX_WIDTH = 0.85
+const PLATE_OFFSET = 0.01
 
 /** Live office state the characters are planned from (store contents). */
 export interface OfficeInput {
@@ -57,12 +59,9 @@ export interface OfficeInput {
 
 interface DeskObjects {
   group: Group
-  plate?: CSS2DObject
-  /** Name, colour and details the plate shows, to skip no-op updates. */
+  plate?: Mesh<PlaneGeometry, MeshBasicMaterial>
+  /** Name and colour the plate shows, to skip no-op updates. */
   plateKey?: string
-  /** Who owns the desk, and what their main session works on (the plate's hover details). */
-  owner: UserView | null
-  task: TaskPlate | null
   /** "+N" for subagents beyond the visible ones. */
   badge?: CSS2DObject
   badgeCount: number
@@ -170,7 +169,9 @@ export class OfficeScene {
 
   /** Loads the 3D models and fills the room; rejects when they cannot be loaded (callers may retry). */
   async loadModels(): Promise<void> {
-    const assets = await loadAssets()
+    // The name plates are drawn once, so their font (basic and Polish letters) has to be there first.
+    const font = document.fonts.load(`600 20px ${getComputedStyle(this.container).fontFamily}`, 'aąŁ').catch(() => [])
+    const [assets] = await Promise.all([loadAssets(), font])
     if (this.disposed) return
     this.assets = assets
     this.rebuild()
@@ -198,7 +199,7 @@ export class OfficeScene {
     this.rebuild()
   }
 
-  /** Canvas background for the app theme (the room keeps its colours; plates follow CSS variables). */
+  /** Canvas background for the app theme (the room and the desk plates keep their colours). */
   setTheme(theme: 'light' | 'dark') {
     this.scene.background = new Color(theme === 'dark' ? PALETTE.backgroundDark : PALETTE.background)
     this.invalidate()
@@ -208,7 +209,7 @@ export class OfficeScene {
   setDeskOwners(owners: ReadonlyMap<number, UserView>) {
     this.owners.clear()
     for (const [index, user] of owners) this.owners.set(index, user)
-    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null, desk.task)
+    for (const [index, desk] of this.desks) this.updatePlate(desk, owners.get(index) ?? null)
     this.syncCharacters()
   }
 
@@ -254,11 +255,11 @@ export class OfficeScene {
     if (!assets) return
     for (const slot of layout.desks) {
       const group = buildDesk(assets, slot)
-      const desk: DeskObjects = { group, owner: null, task: null, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
+      const desk: DeskObjects = { group, badgeCount: 0, screens: monitorScreens(group), monitorOn: false }
       for (const screen of desk.screens) screen.material = this.screenOff
       this.roomGroup.add(desk.group)
       this.desks.set(slot.index, desk)
-      this.updatePlate(desk, this.owners.get(slot.index) ?? null, null)
+      this.updatePlate(desk, this.owners.get(slot.index) ?? null)
     }
     this.roomGroup.add(
       buildLibrary(assets, layout),
@@ -282,7 +283,7 @@ export class OfficeScene {
     this.leaving.clear()
     this.characterContext = undefined
     this.placed = false
-    for (const { plate } of this.desks.values()) plate?.removeFromParent()
+    for (const { plate } of this.desks.values()) if (plate) disposeNamePlate(plate)
     this.desks = new Map()
     // CSS2DObjects leave their element in the label layer when removed from the scene graph.
     this.labelRenderer.domElement.replaceChildren()
@@ -307,7 +308,6 @@ export class OfficeScene {
       desk.memory = plan?.memory
       desk.mainId = plan?.memory.main
       for (const c of plan?.characters ?? []) plans.set(c.id, c)
-      this.updatePlate(desk, desk.owner, plan?.task ?? null)
       this.updateBadge(desk, slot.overflowBadgeSpot, plan?.overflow ?? 0)
     }
 
@@ -367,29 +367,25 @@ export class OfficeScene {
     }
   }
 
-  /** Name plate on the desk; what the main session works on shows only while the pointer is over it. */
-  private updatePlate(desk: DeskObjects, user: UserView | null, task: TaskPlate | null) {
-    desk.owner = user
-    desk.task = task
-    const details = task ? task.tooltip.split('\n') : []
-    const key = user ? JSON.stringify([user.displayName, user.color, details]) : undefined
+  /** Name plate stuck on the desk, in the owner's colour (readable when zoomed in). */
+  private updatePlate(desk: DeskObjects, user: UserView | null) {
+    const key = user ? JSON.stringify([user.displayName, user.color]) : undefined
     if (key === desk.plateKey) return
-    desk.plate?.removeFromParent()
-    desk.plate?.element.remove()
+    if (desk.plate) disposeNamePlate(desk.plate)
     desk.plate = undefined
     desk.plateKey = key
+    this.invalidate()
     if (!user || !this.assets) return
-    const plate = createTag(user.displayName, details, 'desk-plate')
-    plate.element.querySelector<HTMLElement>('.tag-name')!.style.backgroundColor = user.color
-    // On the desk's side panel facing the camera (+z, the free end: pairs stand apart along z), half
-    // way up, so it covers neither the seated person nor the desk top. Set in the desk's rotated frame.
-    const reach = this.assets.furniture.desk.size.x / 2 + PLATE_OFFSET
+    const { size } = this.assets.furniture.desk
+    const plate = createNamePlate(user.displayName, user.color, size.z * PLATE_MAX_WIDTH, getComputedStyle(this.container).fontFamily)
+    // On the desk's side panel facing the camera (+z, the free end: pairs stand apart along z). Set in
+    // the desk's rotated frame, turned back so that it faces +z for both desks of a pair.
+    const reach = size.x / 2 + PLATE_OFFSET
     const turn = desk.group.rotation.y
     plate.position.set(-reach * Math.sin(turn), deskTop(this.assets) * PLATE_HEIGHT, reach * Math.cos(turn))
+    plate.rotation.y = -turn
     desk.group.add(plate)
     desk.plate = plate
-    if (this.hovered?.kind === 'main' && this.hovered.id === desk.mainId) plate.element.classList.add('hovered')
-    this.invalidate()
   }
 
   // --- view -----------------------------------------------------------------------------------
@@ -494,17 +490,8 @@ export class OfficeScene {
 
   private setHovered(character: Character | undefined) {
     if (character === this.hovered) return
-    for (const [c, on] of [
-      [this.hovered, false],
-      [character, true],
-    ] as const) {
-      if (!c) continue
-      c.setHovered(on)
-      // A seated person's details are on the desk plate (their own tag is hidden then).
-      if (c.kind !== 'main') continue
-      for (const desk of this.desks.values())
-        if (desk.mainId === c.id) desk.plate?.element.classList.toggle('hovered', on)
-    }
+    this.hovered?.setHovered(false)
+    character?.setHovered(true)
     this.hovered = character
   }
 

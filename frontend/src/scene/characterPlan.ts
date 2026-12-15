@@ -37,7 +37,7 @@ export interface CharacterPlan {
   /** The user's colour (the ring under the character); `tint: 'light'` lightens it. */
   color: string
   model: CharacterName
-  /** Helpers carry their own small task plate. */
+  /** What the session works on: the hover details of main characters and helpers. */
   plate?: TaskPlate
   /** Extra height of the name tag (neighbouring subagents alternate, so their tags do not collide). */
   tagLift?: number
@@ -54,8 +54,6 @@ export interface DeskPlan {
   characters: CharacterPlan[]
   /** Subagents beyond the visible ones ("+N"). */
   overflow: number
-  /** The main session's plate above the desk; null when nobody works. */
-  task: TaskPlate | null
   memory: DeskMemory
 }
 
@@ -143,7 +141,7 @@ export function planCharacters(
   const active = own.find(s => s.state !== 'idle')
   const main = kept && (kept.state !== 'idle' || !active) ? kept : (active ?? own[0])
   const memory: DeskMemory = { main: main?.key, helpers: new Map(), subagents: new Map() }
-  if (!main) return { characters: [], overflow: 0, task: null, memory }
+  if (!main) return { characters: [], overflow: 0, memory }
 
   const base = { color: user.color, model: modelFor(user.character) }
   const characters: CharacterPlan[] = [
@@ -159,6 +157,7 @@ export function planCharacters(
       seated: true,
       scale: CHARACTER_SCALE,
       tint: 'base',
+      plate: taskPlate(main),
     },
   ]
 
@@ -213,5 +212,5 @@ export function planCharacters(
     })
   }
 
-  return { characters, overflow: attached.length - memory.subagents.size, task: taskPlate(main), memory }
+  return { characters, overflow: attached.length - memory.subagents.size, memory }
 }

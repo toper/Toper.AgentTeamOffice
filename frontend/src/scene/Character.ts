@@ -30,7 +30,7 @@ const TURN_RATE = 12
 /** Top of the head of a seated character, as a fraction of the standing height (the clip lowers the hips itself). */
 const SEATED_HEAD = 0.8
 const LABEL_GAP = 0.25
-/** How far a raised hand reaches above the head, as a share of the standing height (the bubble goes above it). */
+/** How far a raised hand reaches above the head, as a share of the standing height (the labels go above it). */
 const RAISED_HAND = 0.22
 /** Used until the model is loaded (a Rocketbox avatar is about this tall in metres). */
 const DEFAULT_HEIGHT = 1.75
@@ -102,7 +102,7 @@ function angleTo(from: number, to: number) {
  * One person or subagent in the office. Shows the store state smoothed by StateSmoother: walks
  * between home (chair, stool, arc spot) and a library shelf along planRoute, plays the pose's
  * clips (falling back to idle when the model lacks one), shows a bubble ("…" thinking, "?"
- * waiting) and a name tag or, for helpers, a small task plate. The model loads on demand; until
+ * waiting) and a name tag. The model loads on demand; until
  * then (or if it fails) only the labels show.
  */
 export class Character {
@@ -486,17 +486,12 @@ export class Character {
       this.tagKey = key
       this.tag?.removeFromParent()
       this.tag?.element.remove()
-      // Only the name is always shown; the session (helper) or the owner (subagent) on hover.
-      const details = kind === 'helper' && plate ? plate.tooltip.split('\n') : kind === 'subagent' ? [label] : []
+      // Only the name is always shown; the session (main, helper) or the owner (subagent) on hover.
+      const details = kind === 'subagent' ? [label] : (plate?.tooltip.split('\n') ?? [])
       this.tag = createTag(name, details, kind === 'subagent' ? 'character-label subagent' : 'character-label')
       this.tag.element.classList.toggle('hovered', this.hovered)
       this.root.add(this.tag)
     }
-  }
-
-  /** Main character (its details are on the desk plate) or not. */
-  get kind(): CharacterPlan['kind'] {
-    return this.plan.kind
   }
 
   /** Pointer over the character: its tag shows the details, as when the pointer is over the tag. */
@@ -520,15 +515,12 @@ export class Character {
   private placeLabels(posture: Posture) {
     const standing = this.height * this.plan.scale
     const head = posture === 'seated' ? SIT_HEIGHT + SEATED_HEAD * standing : standing
-    // The main character's name is on the desk plate: its tag shows only while it is away.
-    const tagVisible = !(this.plan.kind === 'main' && posture === 'seated')
     this.hitArea.scale.set(this.plan.scale, head, this.plan.scale)
-    if (this.tag) {
-      this.tag.visible = tagVisible
-      this.tag.position.set(0, head + LABEL_GAP + (this.plan.tagLift ?? 0), 0)
-    }
-    // A raised hand reaches above the head: the bubble goes over the hand, not onto it.
+    // A raised hand reaches above the head: the name and the bubble go over it, not onto it.
     const handUp = this.pose.anim === 'raiseHand' && (posture === 'seated' || posture === 'standing') ? RAISED_HAND * standing : 0
-    this.bubble?.position.set(0, head + LABEL_GAP + Math.max(handUp, tagVisible ? 0.45 + (this.plan.tagLift ?? 0) : 0), 0)
+    const tag = head + LABEL_GAP + handUp + (this.plan.tagLift ?? 0)
+    this.tag?.position.set(0, tag, 0)
+    // Same point: the stylesheet lifts the bubble above the name by a fixed distance at every zoom.
+    this.bubble?.position.set(0, tag, 0)
   }
 }
