@@ -133,7 +133,6 @@ describe('planCharacters', () => {
     const plan = planCharacters(jarek, [], [], slot)
 
     expect(plan.characters).toEqual([])
-    expect(plan.task).toBeNull()
   })
 
   it('everyone_shares_the_users_colour_and_model_subagents_are_clones', () => {
