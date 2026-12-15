@@ -37,8 +37,9 @@ export class StateSmoother {
   private phoneUntil = 0
 
   constructor(initial: Look, now: number) {
-    this.shown = initial
     this.store = initial
+    this.shown = initial
+    this.show(initial, now)
     if (initial === 'library') this.libraryStart = now
   }
 

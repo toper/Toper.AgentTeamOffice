@@ -76,6 +76,14 @@ describe('StateSmoother', () => {
     expect(s.current(1000 + PHONE_MIN_MS)).toBe('thinking')
   })
 
+  it('a_phone_already_in_the_hand_at_the_start_stays_for_a_moment_too', () => {
+    const s = new StateSmoother('phoneText', 1000)
+    s.observe('thinking', 1100)
+
+    expect(s.current(1000 + PHONE_MIN_MS - 1)).toBe('phoneText')
+    expect(s.current(1000 + PHONE_MIN_MS)).toBe('thinking')
+  })
+
   it('asking_for_a_decision_puts_the_phone_away_at_once', () => {
     const s = new StateSmoother('phoneCall', 0)
     s.observe('phoneCall', 1000)
