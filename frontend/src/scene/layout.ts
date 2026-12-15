@@ -85,7 +85,9 @@ export const MIN_SPOT_DISTANCE = 0.9
 export const SIT_HEIGHT = 0.1
 export const SIT_FORWARD = 0.12
 /** Distance of the chair from the desk centre: the chair (~0.63 deep) is pushed up to the desk edge, so a typing person reaches the keyboard. */
-export const SEAT_DISTANCE = 0.95
+export const SEAT_DISTANCE = 0.87
+/** The keyboard lies this share of the desk depth from the desk's centre, towards the seated person. */
+export const KEYBOARD_SHARE = 0.36
 /**
  * Arc of subagent spots around the seat: five spots 32° apart (128° span), radius chosen so that
  * neighbours are MIN_SPOT_DISTANCE apart (2R sin 16° ≈ 0.91) and well clear of the chair.
@@ -104,8 +106,8 @@ export const DESK_PITCH = Math.ceil((2 * ARC_REACH + MIN_SPOT_DISTANCE) * 10) / 
  * behind it), clear of the neighbours, and face the desk.
  */
 const HELPERS: Point[] = [
-  [-1.35, -0.9],
-  [1.35, -0.9],
+  [-1.35, -0.82],
+  [1.35, -0.82],
 ]
 /** The "+N" badge sits this far behind the arc. */
 const BADGE_GAP = 0.45

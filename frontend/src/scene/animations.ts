@@ -50,7 +50,7 @@ const RIGHT_ARM = armBones('R')
 
 /**
  * Rocketbox clips for a pose. Seated at the desk the character keeps its hands on the desk
- * (sit_table_idle): typing adds a small hand movement on top of it (Character), raising a hand takes
+ * (sit_table_idle): typing reaches for the keyboard on top of it (typingPose), raising a hand takes
  * the right arm from the standing wave, and resting (idle, monitor off) leans back in the chair
  * (sit_chair_idle). Standing: work at the counter for typing, waving for a question, reading at the
  * shelf, otherwise idle. Walking and running share the walk clip (Character speeds it up).
@@ -78,7 +78,7 @@ export function clipLayers(anim: Anim, posture: Posture): ClipLayer[] {
   }
 }
 
-/** Typing at the desk: the seated pose plus a small alternating hand movement (see Character). */
+/** Typing at the desk: the seated pose with the hands on the keyboard (see typingPose). */
 export function typesWithHands(anim: Anim, posture: Posture): boolean {
   return anim === 'type' && posture === 'seated'
 }
