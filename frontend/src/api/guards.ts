@@ -14,13 +14,15 @@ const isOptStr = (v: unknown) => v === undefined || v === null || isStr(v)
 const isOptNum = (v: unknown) => v === undefined || v === null || isNum(v)
 const isState = (v: unknown): v is ActorState => isStr(v) && actorStates.includes(v)
 
+const isDoing = (v: Obj) => isState(v.state) && isOptStr(v.activity) && isOptStr(v.signal) && isOptNum(v.signalSeq)
+
 export function isSessionView(v: unknown): v is SessionView {
   return (
     isObject(v) &&
     isStr(v.key) &&
     isNum(v.userId) &&
     isStr(v.sessionId) &&
-    isState(v.state) &&
+    isDoing(v) &&
     isStr(v.lastEventAt)
   )
 }
@@ -33,7 +35,7 @@ export function isSubagentView(v: unknown): v is SubagentView {
     isNum(v.userId) &&
     isStr(v.agentId) &&
     isOptStr(v.agentType) &&
-    isState(v.state) &&
+    isDoing(v) &&
     isStr(v.lastEventAt)
   )
 }

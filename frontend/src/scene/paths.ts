@@ -98,14 +98,18 @@ export function planRoute(layout: OfficeLayout, from: Point, to: Point): Point[]
   return route.filter((p, i) => i === 0 || Math.hypot(p[0] - route[i - 1][0], p[1] - route[i - 1][1]) > EPS)
 }
 
-/** Stand spots at the library shelves, handed out so that browsing characters do not pile up. */
-export class ShelfSpots {
-  private readonly spots: Spot[]
+/** Stand spots of one kind (shelves, coffee), handed out so that characters do not pile up. */
+export class SpotPool {
+  private readonly spots: readonly Spot[]
   private readonly taken = new Map<string, Spot>()
 
-  constructor(shelves: readonly ShelfSlot[]) {
-    // People face the bookcases, i.e. against the shelf's forward direction.
-    this.spots = shelves.flatMap(s => s.standSpots.map(position => ({ position, facing: s.facing + Math.PI })))
+  constructor(spots: readonly Spot[]) {
+    this.spots = spots
+  }
+
+  /** Whether a spot of its own is left for `id`. */
+  hasFree(id: string): boolean {
+    return this.taken.has(id) || new Set(this.taken.values()).size < this.spots.length
   }
 
   /** The nearest free spot to `near` (or the nearest one at all when every spot is taken). */
@@ -122,5 +126,12 @@ export class ShelfSpots {
 
   release(id: string): void {
     this.taken.delete(id)
+  }
+}
+
+/** Stand spots at the library shelves; people face the bookcases, i.e. against the shelf's forward direction. */
+export class ShelfSpots extends SpotPool {
+  constructor(shelves: readonly ShelfSlot[]) {
+    super(shelves.flatMap(s => s.standSpots.map(position => ({ position, facing: s.facing + Math.PI }))))
   }
 }

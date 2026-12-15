@@ -15,6 +15,7 @@ public class HookConfigTests
     [
         "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
         "SubagentStart", "SubagentStop", "Stop", "Notification", "PermissionRequest",
+        "PreCompact", "StopFailure", "TaskCompleted",
     ];
 
     private static readonly string[] MatcherEvents =

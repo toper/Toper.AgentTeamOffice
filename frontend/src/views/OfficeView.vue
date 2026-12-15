@@ -2,9 +2,10 @@
 import { computed, onMounted, onUnmounted, ref, toRaw, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { connectOffice, type OfficeConnection } from '../api/officeHub'
-import type { ActorState, UserView } from '../api/types'
+import type { UserView } from '../api/types'
 import ChatPanel from '../components/ChatPanel.vue'
 import { buildDeskModel } from '../office/deskModel'
+import { LOOK_LABELS, lookOf } from '../office/look'
 import { computeLayout } from '../scene/layout'
 import { retryWithBackoff } from '../scene/retry'
 import type { OfficeScene } from '../scene/OfficeScene'
@@ -20,14 +21,6 @@ const office = useOfficeStore()
 const auth = useAuthStore()
 const chat = useChatStore()
 const router = useRouter()
-
-const stateLabels: Record<ActorState, string> = {
-  computer: 'przy komputerze',
-  library: 'w bibliotece',
-  thinking: 'myśli',
-  waiting: 'czeka na decyzję',
-  idle: 'bezczynny',
-}
 
 // Users without a desk do not appear in the office.
 const desks = computed(() =>
@@ -141,13 +134,13 @@ onUnmounted(() => {
             <li v-for="{ user, model } in desks" :key="user.id">
               <strong :style="{ color: user.color }">Biurko {{ user.desk }} – {{ user.displayName }}</strong>
               <template v-if="model.main">
-                <div>{{ stateLabels[model.main.state] }}</div>
+                <div>{{ LOOK_LABELS[lookOf(model.main)] }}</div>
                 <ul>
                   <li v-for="h in model.helpers" :key="h.key">
-                    pomocnik — {{ stateLabels[h.state] }}
+                    pomocnik — {{ LOOK_LABELS[lookOf(h)] }}
                   </li>
                   <li v-for="a in model.subagents" :key="a.key">
-                    subagent {{ a.agentType ?? a.agentId }} — {{ stateLabels[a.state] }}
+                    subagent {{ a.agentType ?? a.agentId }} — {{ LOOK_LABELS[lookOf(a)] }}
                   </li>
                   <li v-if="model.overflow > 0">+{{ model.overflow }}</li>
                 </ul>
@@ -234,6 +227,14 @@ onUnmounted(() => {
   line-height: 1.3;
   text-align: center;
   box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+}
+.scene :deep(.bubble.error) {
+  background: #d33a3a;
+  color: #fff;
+}
+.scene :deep(.bubble.done) {
+  background: #2e9e5b;
+  color: #fff;
 }
 .scene :deep(.bubble.alert) {
   background: #f28c18;

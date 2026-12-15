@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import type { ActorState } from '../src/api/types'
-import { armBones, clipLayers, poseFor, resolveClip, typesWithHands, WAVE_UP } from '../src/scene/animations'
+import { armBones, clipLayers, ON_PHONE, poseFor, resolveClip, typesWithHands, UPPER_BODY, WAVE_UP, type Act } from '../src/scene/animations'
 
 describe('poseFor', () => {
-  it.each<[ActorState, ReturnType<typeof poseFor>]>([
+  it.each<[Act, ReturnType<typeof poseFor>]>([
     ['computer', { anim: 'type', at: 'desk', bubble: null, monitorOn: true }],
     ['library', { anim: 'browse', at: 'shelf', bubble: null, monitorOn: true }],
     ['thinking', { anim: 'leanBack', at: 'desk', bubble: '…', monitorOn: true }],
     ['waiting', { anim: 'raiseHand', at: 'desk', bubble: '?', monitorOn: true }],
     ['idle', { anim: 'relax', at: 'desk', bubble: null, monitorOn: false }],
+    ['phoneCall', { anim: 'phoneCall', at: 'desk', bubble: null, monitorOn: true }],
+    ['phoneText', { anim: 'phoneText', at: 'desk', bubble: null, monitorOn: true }],
+    ['tidy', { anim: 'tidy', at: 'desk', bubble: null, monitorOn: true }],
+    ['blocked', { anim: 'relax', at: 'desk', bubble: 'zzz', monitorOn: false }],
+    ['coffee', { anim: 'drink', at: 'kitchen', bubble: null, monitorOn: false }],
   ])('maps_%s_as_in_the_spec_table', (state, pose) => {
     expect(poseFor(state)).toEqual(pose)
   })
@@ -42,7 +46,20 @@ describe('clipLayers', () => {
     expect(armBones('R')).toHaveLength(19)
   })
 
+  it('on_the_phone_at_the_desk_only_the_head_and_arms_come_from_the_standing_clip', () => {
+    expect(clipLayers('phoneCall', 'seated')).toEqual([
+      { clip: 'sit_table_idle', except: UPPER_BODY },
+      { clip: 'phone_talk', only: UPPER_BODY, share: ON_PHONE },
+    ])
+    expect(clipLayers('yawn', 'seated')).toEqual([
+      { clip: 'sit_chair_idle', except: UPPER_BODY },
+      { clip: 'yawn', only: UPPER_BODY },
+    ])
+  })
+
   it('standing_poses', () => {
+    expect(clipLayers('drink', 'standing')).toEqual([{ clip: 'drink' }])
+    expect(clipLayers('listen', 'standing')).toEqual([{ clip: 'listen' }])
     expect(clipLayers('relax', 'standing')).toEqual([{ clip: 'idle' }])
     expect(clipLayers('raiseHand', 'standing')).toEqual([{ clip: 'wave', range: WAVE_UP }])
     expect(clipLayers('browse', 'standing')).toEqual([{ clip: 'newspaper' }])

@@ -1,20 +1,23 @@
 import { AnimationClip, AnimationMixer, AnimationUtils, LoopPingPong, Group, Mesh, MeshBasicMaterial, Quaternion, RingGeometry, SkinnedMesh, Vector3, type Bone, type Object3D } from 'three'
 import type { CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js'
-import type { ActorState } from '../api/types'
-import { clipLayers, poseFor, resolveClip, typesWithHands, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
+import { clipLayers, poseFor, resolveClip, typesWithHands, type Act, type Anim, type ClipLayer, type Pose, type Posture } from './animations'
 import type { CharacterName, CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
+import { handTarget, paperLift, type Body, type Gesture } from './gestures'
+import { idleAct, spreadOf } from './idleRoutine'
 import { createLabel } from './labels'
 import { KEYBOARD_SHARE, SEAT_DISTANCE, SIT_FORWARD, SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
-import { planRoute, type ShelfSpots } from './paths'
+import { planRoute, type SpotPool } from './paths'
+import { createHeld, createPapers, propFor, type Prop } from './props'
 import { StateSmoother } from './stateSmoother'
-import { armJoints, findArm, poseArm, type Arm } from './typingPose'
+import { armJoints, findArm, poseArm, type Arm, type HandTarget } from './typingPose'
 
 /** What characters share: models, the room plan, the library spots and a redraw request. */
 export interface CharacterContext {
   assets: OfficeAssets
   layout: OfficeLayout
-  shelves: ShelfSpots
+  shelves: SpotPool
+  coffee: SpotPool
   invalidate(): void
 }
 
@@ -37,13 +40,26 @@ const DEFAULT_HEIGHT = 1.75
 /** The ring on the floor in the user's colour (inner and outer radius, scaled with the character). */
 const RING_RADII = [0.3, 0.4] as const
 const ringGeometry = new RingGeometry(RING_RADII[0], RING_RADII[1], 40).rotateX(-Math.PI / 2)
-/**
- * Typing: the fingers tap in turn (Hz); the hands reach for the keyboard in `reachSeconds`. The wrists
- * are `side` from its middle, `behind` it (towards the person) and `above` the desk top.
- */
-const TYPING = { hz: 2.6, reachSeconds: 0.3, side: 0.13, behind: 0.15, above: 0.07 } as const
+/** The hands take this long from the clip's pose to a gesture, and change from one gesture to another at HAND_RATE (1/s). */
+const REACH_SECONDS = 0.3
+const HAND_RATE = 10
+/** The wrists are this far behind the keyboard (towards the person). */
+const WRIST_BEHIND = 0.15
+/** Papers being tidied stand this far ahead of the wrists, with this height (half of it) above the desk. */
+const PAPERS = { ahead: 0.1, half: 0.14 } as const
 
-type Place = 'home' | 'shelf' | 'door'
+/** Signals (something just happened): the bubble, its style and the gesture, shown for `ms`. */
+const SIGNALS: Readonly<Record<string, { bubble: string; className: string; ms: number; gesture?: Gesture }>> = {
+  toolFailed: { bubble: '!', className: 'bubble error', ms: 2500 },
+  turnDone: { bubble: '✓', className: 'bubble done', ms: 4000 },
+  taskDone: { bubble: '★', className: 'bubble done', ms: 2500, gesture: 'cheer' },
+}
+/** Someone stopped by an error or a limit spreads their hands for this long, then rests. */
+const SHRUG_MS = 3500
+/** A subagent that has come to its spot listens to its owner for this long before it starts. */
+const BRIEFING_MS = 3000
+
+type Place = 'home' | 'shelf' | 'kitchen' | 'door'
 
 interface Target {
   point: Point
@@ -65,8 +81,9 @@ const CLIP_FPS = 30
 const layerClips = new WeakMap<AnimationClip, Map<string, AnimationClip>>()
 
 function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
-  if (!layer.except && !layer.only && !layer.range) return clip
-  const key = `${layer.except?.join(',') ?? ''}|${layer.only?.join(',') ?? ''}|${layer.range?.join('-') ?? ''}`
+  const range = layer.range ?? layer.share?.map(s => s * clip.duration)
+  if (!layer.except && !layer.only && !range) return clip
+  const key = `${layer.except?.join(',') ?? ''}|${layer.only?.join(',') ?? ''}|${range?.join('-') ?? ''}`
   let byKey = layerClips.get(clip)
   if (!byKey) layerClips.set(clip, (byKey = new Map()))
   let filtered = byKey.get(key)
@@ -74,8 +91,8 @@ function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
     const bone = (track: { name: string }) => track.name.split('.')[0]
     const tracks = clip.tracks.filter(t => (!layer.only || layer.only.includes(bone(t))) && !layer.except?.includes(bone(t)))
     filtered = new AnimationClip(`${clip.name}|${key}`, clip.duration, tracks)
-    if (layer.range) {
-      const [from, to] = layer.range.map(t => Math.round(t * CLIP_FPS))
+    if (range) {
+      const [from, to] = range.map(t => Math.round(t * CLIP_FPS))
       filtered = AnimationUtils.subclip(filtered, filtered.name, from, to, CLIP_FPS)
     }
     byKey.set(key, filtered)
@@ -96,8 +113,8 @@ function angleTo(from: number, to: number) {
  * One person or subagent in the office. Shows the store state smoothed by StateSmoother: walks
  * between home (chair, stool, arc spot) and a library shelf along planRoute, plays the pose's
  * clips (falling back to idle when the model lacks one), shows a bubble ("…" thinking, "?"
- * waiting) and a name tag. The model loads on demand; until
- * then (or if it fails) only the labels show.
+ * waiting, or what just happened) and a name tag. With nothing to do it goes for a coffee and yawns
+ * (idleRoutine). The model loads on demand; until then (or if it fails) only the labels show.
  */
 export class Character {
   readonly root = new Group()
@@ -109,7 +126,16 @@ export class Character {
   private readonly smoother: StateSmoother
   /** Character time in ms (advanced by tick), the smoother's clock. */
   private clock = 0
-  private shown: ActorState
+  private shown: Act
+  /** Since when the character has nothing to do (undefined while it has). */
+  private idleSince?: number
+  private readonly spread: number
+  private signal?: { bubble: string; className: string; until: number; gesture?: Gesture }
+  private shrugUntil = 0
+  /** A new subagent gets its task: on its way to its spot, then listening until the given time. */
+  private briefing?: 'coming' | number
+  /** Set by the scene: one of this character's subagents is listening to it. */
+  talking = false
   private template?: CharacterTemplate
   private model?: Object3D
   private mixer?: AnimationMixer
@@ -129,21 +155,25 @@ export class Character {
   private tag?: CSS2DObject
   private tagKey = ''
   private bubble?: CSS2DObject
-  private bubbleText: Pose['bubble'] = null
+  private bubbleText: string | null = null
   private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>
   private ringColor = ''
   private arms: Arm[] = []
   /** The bones the typing pose turns, with their rotation as the clip left it (restored before each mixer update). */
   private armBases: { bone: Bone; base: Quaternion }[] = []
-  private typing = false
-  /** How far the hands are on their way from the clip's pose (0) to the keyboard (1). */
+  private gesture?: Gesture
+  /** How far the hands are on their way from the clip's pose (0) to the gesture (1), and where each of them is. */
   private handsOn = 0
+  private readonly hands = new Map<Arm, HandTarget>()
+  private prop?: { kind: Prop; object: Object3D }
 
   constructor(ctx: CharacterContext, plan: CharacterPlan) {
     this.ctx = ctx
     this.plan = plan
-    this.smoother = new StateSmoother(plan.state, 0)
-    this.shown = plan.state
+    this.smoother = new StateSmoother(plan.look, 0)
+    this.shown = plan.look
+    this.spread = spreadOf(plan.id)
+    if (plan.look === 'idle') this.idleSince = 0
     this.root.add(this.body)
     this.body.scale.setScalar(plan.scale)
     this.ring = new Mesh(ringGeometry, new MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false }))
@@ -182,9 +212,14 @@ export class Character {
     return this.smoother.nextChangeAt() !== undefined
   }
 
-  /** Typing: the quick hand movement needs a higher frame rate than the slow clips. */
+  /** Gestures: the quick hand movement needs a higher frame rate than the slow clips. */
   get lively(): boolean {
-    return this.typing || this.handsOn > 0
+    return this.gesture !== undefined || this.handsOn > 0
+  }
+
+  /** The session whose character is telling this one its task right now. */
+  get briefedBy(): string | undefined {
+    return typeof this.briefing === 'number' ? this.plan.owner : undefined
   }
 
   get moving(): boolean {
@@ -217,13 +252,20 @@ export class Character {
   enter(): void {
     this.setPosition(this.ctx.layout.door)
     this.place = 'door'
+    // First to its own spot to hear what to do, even when the work (e.g. reading) has already begun.
+    if (this.plan.owner) {
+      this.briefing = 'coming'
+      this.refreshState()
+    }
     this.goTo(this.targetFor())
   }
 
   /** Walks out through the door, then calls onDone (the caller disposes the character). */
   leave(onDone: () => void): void {
     this.leaving = true
+    this.briefing = undefined
     this.ctx.shelves.release(this.token)
+    this.ctx.coffee.release(this.token)
     this.updateBubble()
     this.updateTag()
     this.goTo({ point: this.ctx.layout.door, facing: this.yaw, place: 'door' }, onDone)
@@ -232,7 +274,8 @@ export class Character {
   update(plan: CharacterPlan): void {
     const previous = this.plan
     this.plan = plan
-    this.smoother.observe(plan.state, this.clock)
+    this.smoother.observe(plan.look, this.clock)
+    if (plan.signalSeq > previous.signalSeq) this.showSignal(plan.signal)
     if (previous.color !== plan.color || previous.tint !== plan.tint) this.applyColor()
     if (previous.scale !== plan.scale) {
       this.body.scale.setScalar(plan.scale)
@@ -265,6 +308,7 @@ export class Character {
   dispose(): void {
     this.disposed = true
     this.ctx.shelves.release(this.token)
+    this.ctx.coffee.release(this.token)
     this.mixer?.stopAllAction()
     if (this.model) this.mixer?.uncacheRoot(this.model)
     this.ring.material.dispose()
@@ -284,24 +328,48 @@ export class Character {
   /** Applies a change of the shown state; true when it sent the character somewhere. */
   private refreshState(): boolean {
     if (this.leaving) return false
-    const state = this.smoother.current(this.clock)
-    if (state === this.shown) return false
+    if (this.signal && this.clock >= this.signal.until) this.signal = undefined
+    const act = this.currentAct()
+    const before = this.shown
     const wasAt = this.pose.at
-    this.shown = state
+    this.shown = act
     this.updateBubble()
+    if (act === before) return false
+    if (act === 'blocked') this.shrugUntil = this.clock + SHRUG_MS
     this.ctx.invalidate()
     if (this.pose.at === wasAt) return false
     this.goTo(this.targetFor())
     return true
   }
 
-  /** Home, or the free library shelf spot nearest to `near` while browsing. */
+  /** The smoothed look, or what fills it: idling (coffee, yawning) and the talk with a new subagent. */
+  private currentAct(): Act {
+    const look = this.smoother.current(this.clock)
+    if (typeof this.briefing === 'number' && this.clock >= this.briefing) this.briefing = undefined
+    if (look !== 'idle') this.idleSince = undefined
+    if (this.briefing !== undefined && look !== 'waiting') return this.briefing === 'coming' ? 'thinking' : 'listen'
+    if (look === 'thinking' && this.talking) return 'talk'
+    if (look !== 'idle' || this.plan.kind === 'subagent') return look
+    this.idleSince ??= this.clock
+    const act = idleAct(this.clock - this.idleSince, this.spread)
+    return act === 'coffee' && !this.ctx.coffee.hasFree(this.token) ? 'idle' : act
+  }
+
+  private showSignal(name: string | null) {
+    const signal = name !== null && Object.hasOwn(SIGNALS, name) ? SIGNALS[name] : undefined
+    if (signal) this.signal = { ...signal, until: this.clock + signal.ms }
+  }
+
+  /** Home, or the free library shelf spot nearest to `near` while browsing, or one in the coffee corner. */
   private targetFor(near: Point = this.position()): Target {
-    if (this.pose.at === 'shelf') {
-      const spot = this.ctx.shelves.reserve(this.token, near)
-      return { point: spot.position, facing: spot.facing, place: 'shelf' }
+    const { shelves, coffee } = this.ctx
+    const at = this.pose.at
+    if (at !== 'shelf') shelves.release(this.token)
+    if (at !== 'kitchen') coffee.release(this.token)
+    if (at !== 'desk') {
+      const spot = (at === 'shelf' ? shelves : coffee).reserve(this.token, near)
+      return { point: spot.position, facing: spot.facing, place: at }
     }
-    this.ctx.shelves.release(this.token)
     return { point: this.plan.home, facing: this.plan.facing, place: 'home' }
   }
 
@@ -351,6 +419,7 @@ export class Character {
     if (!target) return
     this.place = target.place
     this.targetYaw = target.facing
+    if (this.briefing === 'coming' && target.place === 'home') this.briefing = this.clock + BRIEFING_MS
     const done = this.onArrive
     this.onArrive = undefined
     done?.()
@@ -380,7 +449,7 @@ export class Character {
     this.armBases = this.arms.flatMap(armJoints).map(bone => ({ bone, base: bone.quaternion.clone() }))
     this.mixer = new AnimationMixer(this.model)
     this.layersKey = ''
-    this.handsOn = this.typing ? 1 : 0
+    this.handsOn = this.gesture ? 1 : 0
     this.ctx.invalidate()
   }
 
@@ -404,10 +473,12 @@ export class Character {
     // Browsing happens at the shelf only; on the way there or back the character just stands/walks.
     if (anim === 'browse' && this.place !== 'shelf') anim = 'leanBack'
     if (this.place === 'shelf' && posture === 'standing') anim = 'browse'
+    if (anim === 'drink' && this.place !== 'kitchen') anim = 'leanBack'
     if (this.leaving) anim = 'leanBack'
 
     const layers = clipLayers(anim, posture)
-    this.typing = typesWithHands(anim, posture)
+    this.gesture = this.gestureFor(anim, posture)
+    this.holdProp(posture)
     this.body.position.y = posture === 'seated' ? SIT_HEIGHT : 0
     this.placeLabels(posture)
     if (this.mixer) {
@@ -437,29 +508,83 @@ export class Character {
       if (!name) continue
       const clip = clips.find(c => c.name === name)!
       const action = mixer.clipAction(layerClip(clip, name === layer.clip ? layer : { clip: name }))
-      if (name === layer.clip && layer.range) action.setLoop(LoopPingPong, Infinity)
+      if (name === layer.clip && (layer.range || layer.share)) action.setLoop(LoopPingPong, Infinity)
       action.reset().play()
     }
   }
 
+  private gestureFor(anim: Anim, posture: Posture): Gesture | undefined {
+    if (posture === 'walking' || posture === 'running' || this.leaving) return undefined
+    // Asking for a decision comes first: the raised hand stays up.
+    if (this.signal?.gesture && anim !== 'raiseHand') return this.signal.gesture
+    if (this.shown === 'blocked' && this.clock < this.shrugUntil) return 'shrug'
+    if (anim === 'tidy' && posture === 'seated') return 'tidy'
+    return typesWithHands(anim, posture) ? 'type' : undefined
+  }
 
-  /** Typing: after the mixer wrote the seated pose, the arms reach for the keyboard and the fingers tap in turn. */
-  private moveHands(dt: number) {
-    // Standing up takes the hands off at once; a pause in typing puts them back gradually.
-    if (this.posture() !== 'seated') this.handsOn = 0
-    else this.handsOn = Math.min(1, Math.max(0, this.handsOn + (this.typing ? dt : -dt) / TYPING.reachSeconds))
-    if (!this.handsOn) return
+  /** The top of the head above the floor. */
+  private headHeight(posture: Posture): number {
+    const standing = this.height * this.plan.scale
+    return posture === 'seated' ? SIT_HEIGHT + SEATED_HEAD * standing : standing
+  }
+
+  private bodySizes(posture: Posture): Body {
     const desk = this.ctx.assets.furniture.desk.size
-    const target = {
-      side: TYPING.side,
-      height: desk.y + TYPING.above,
-      ahead: SEAT_DISTANCE - SIT_FORWARD - desk.z * KEYBOARD_SHARE - TYPING.behind,
+    return {
+      head: this.headHeight(posture),
+      standing: this.height * this.plan.scale,
+      deskTop: desk.y,
+      keyboard: SEAT_DISTANCE - SIT_FORWARD - desk.z * KEYBOARD_SHARE - WRIST_BEHIND,
     }
+  }
+
+  /** After the mixer wrote the clip's pose, the arms go to where the gesture wants the hands. */
+  private moveHands(dt: number) {
+    const posture = this.posture()
+    const { gesture } = this
+    // Walking off ends a gesture at once; otherwise the hands go back gradually.
+    if (posture === 'walking' || posture === 'running') this.handsOn = 0
+    else this.handsOn = Math.min(1, Math.max(0, this.handsOn + (gesture ? dt : -dt) / REACH_SECONDS))
+    if (!this.handsOn) {
+      this.hands.clear()
+      return
+    }
+    const seconds = this.clock * 0.001
+    const body = this.bodySizes(posture)
     for (const arm of this.arms) {
-      const phase = arm.side === 'L' ? 0 : Math.PI
-      const tap = Math.max(0, Math.sin(this.clock * 0.001 * TYPING.hz * 2 * Math.PI + phase))
-      poseArm(arm, this.root, target, tap, this.handsOn)
+      const wanted = gesture && handTarget(gesture, arm.side, seconds, body)
+      let at = this.hands.get(arm)
+      if (wanted) {
+        // From one gesture to another the hands move, they do not jump.
+        const share = at ? 1 - Math.exp(-HAND_RATE * dt) : 1
+        const from = at ?? wanted.target
+        const mix = (key: 'side' | 'height' | 'ahead') => from[key] + (wanted.target[key] - from[key]) * share
+        at = { side: mix('side'), height: mix('height'), ahead: mix('ahead'), palm: wanted.target.palm }
+        this.hands.set(arm, at)
+      }
+      if (at) poseArm(arm, this.root, at, wanted?.tap ?? 0, this.handsOn)
     }
+    if (this.prop?.kind === 'papers')
+      this.prop.object.position.set(0, body.deskTop + PAPERS.half + paperLift(seconds), body.keyboard + PAPERS.ahead)
+  }
+
+  /** The phone, cup or papers that belong to what the character does (nothing on the way there). */
+  private holdProp(posture: Posture) {
+    let kind = posture === 'walking' || posture === 'running' || this.leaving ? undefined : propFor(this.shown)
+    if (kind === 'papers' && posture !== 'seated') kind = undefined
+    if (kind === this.prop?.kind) return
+    this.prop?.object.removeFromParent()
+    this.prop = undefined
+    if (!kind) return
+    if (kind === 'papers') {
+      this.prop = { kind, object: createPapers() }
+      this.root.add(this.prop.object)
+      return
+    }
+    const arm = this.arms.find(a => a.side === 'R')
+    if (!arm) return
+    this.prop = { kind, object: createHeld(kind, arm) }
+    arm.hand.add(this.prop.object)
   }
 
   // --- labels -----------------------------------------------------------------------------------
@@ -478,22 +603,26 @@ export class Character {
   }
 
   private updateBubble() {
-    const text = this.leaving ? null : this.pose.bubble
+    // What just happened replaces the usual bubble, except the question that waits for an answer.
+    const usual = this.pose.bubble
+    const signal = usual === '?' ? undefined : this.signal
+    const text = this.leaving ? null : (signal?.bubble ?? usual)
     if (text === this.bubbleText) return
     this.bubbleText = text
     this.bubble?.removeFromParent()
     this.bubble?.element.remove()
     this.bubble = undefined
     if (!text) return
-    this.bubble = createLabel(text, text === '?' ? 'bubble alert' : 'bubble')
+    this.bubble = createLabel(text, signal?.className ?? (text === '?' ? 'bubble alert' : 'bubble'))
     this.root.add(this.bubble)
   }
 
   private placeLabels(posture: Posture) {
     const standing = this.height * this.plan.scale
-    const head = posture === 'seated' ? SIT_HEIGHT + SEATED_HEAD * standing : standing
+    const head = this.headHeight(posture)
     // A raised hand reaches above the head: the name and the bubble go over it, not onto it.
-    const handUp = this.pose.anim === 'raiseHand' && (posture === 'seated' || posture === 'standing') ? RAISED_HAND * standing : 0
+    const handsUp = this.pose.anim === 'raiseHand' || this.gesture === 'cheer'
+    const handUp = handsUp && (posture === 'seated' || posture === 'standing') ? RAISED_HAND * standing : 0
     const tag = head + LABEL_GAP + handUp + (this.plan.tagLift ?? 0)
     this.tag?.position.set(0, tag, 0)
     // Same point: the stylesheet lifts the bubble above the name by a fixed distance at every zoom.

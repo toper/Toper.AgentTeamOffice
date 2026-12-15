@@ -17,6 +17,7 @@ public static class HookConfigBuilder
     [
         "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure",
         "SubagentStart", "SubagentStop", "Stop", "Notification", "PermissionRequest",
+        "PreCompact", "StopFailure", "TaskCompleted",
     ];
 
     private static readonly HashSet<string> MatcherEvents =

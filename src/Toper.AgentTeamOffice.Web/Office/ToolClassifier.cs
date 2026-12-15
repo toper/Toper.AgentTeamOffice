@@ -7,6 +7,8 @@ public sealed class ToolClassifier
     private static readonly string[] DefaultLibraryPrefixes = ["ListMcpResources", "ReadMcpResource"];
     private static readonly string[] DefaultIgnored = ["Task", "Agent"];
 
+    private static readonly HashSet<string> Web = new(["WebSearch", "WebFetch"], StringComparer.Ordinal);
+
     private readonly HashSet<string> _library;
     private readonly string[] _libraryPrefixes;
     private readonly HashSet<string> _ignored;
@@ -20,6 +22,13 @@ public sealed class ToolClassifier
         _libraryPrefixes = (libraryPrefixes ?? DefaultLibraryPrefixes).ToArray();
         _ignored = new HashSet<string>(ignored ?? DefaultIgnored, StringComparer.Ordinal);
     }
+
+    /// <summary>The <see cref="ActorActivity"/> of a tool (internet, MCP), or null for an ordinary one.</summary>
+    public static string? ActivityOf(string? tool) =>
+        tool is null ? null
+        : Web.Contains(tool) ? ActorActivity.Web
+        : tool.StartsWith("mcp__", StringComparison.Ordinal) ? ActorActivity.Mcp
+        : null;
 
     public ToolActivity Classify(string? tool)
     {

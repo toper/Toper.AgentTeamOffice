@@ -3,21 +3,34 @@
 
 export type ActorState = 'computer' | 'library' | 'thinking' | 'waiting' | 'idle'
 
-export interface SessionView {
+/** What exactly the actor does within its state; null/absent when the state says it all. */
+export type ActorActivity = 'web' | 'mcp' | 'compact' | 'blocked'
+
+/** Something that just happened, shown for a moment. */
+export type ActorSignal = 'toolFailed' | 'turnDone' | 'taskDone'
+
+/** Newer servers may send values this client does not know: they are plain strings, unknown ones are ignored. */
+export interface Doing {
+  state: ActorState
+  activity?: ActorActivity | (string & {}) | null
+  /** The last signal; `signalSeq` counts them, so a new one is a higher count. */
+  signal?: ActorSignal | (string & {}) | null
+  signalSeq?: number
+}
+
+export interface SessionView extends Doing {
   key: string
   userId: number
   sessionId: string
-  state: ActorState
   lastEventAt: string
 }
 
-export interface SubagentView {
+export interface SubagentView extends Doing {
   key: string
   sessionKey: string
   userId: number
   agentId: string
   agentType: string | null
-  state: ActorState
   lastEventAt: string
 }
 

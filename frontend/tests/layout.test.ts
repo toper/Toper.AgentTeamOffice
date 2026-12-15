@@ -205,6 +205,19 @@ describe('computeLayout', () => {
     expect(area(20)).toBeGreaterThan(area(12))
   })
 
+  it('coffee_spots_are_free_floor_in_the_room', () => {
+    for (let n = 0; n <= 20; n++) {
+      const { room, desks, kitchen } = computeLayout(n)
+      for (const { position } of kitchen.coffeeSpots) {
+        const person = rect(position, 0.2, 0.2, 0.2, 0.2)
+        for (const r of [rect(kitchen.table, 0.6, 0.6, 0.6, 0.6), rect(kitchen.counter, 0.4, 0.4, 0.6, 0.6), ...kitchen.chairs.map(c => rect(c, 0.2, 0.2, 0.2, 0.2)), ...desks.map(deskArea)])
+          expect(overlap(person, r)).toBe(false)
+        expect(Math.abs(position[0])).toBeLessThan(room.width / 2 - 0.2)
+        expect(Math.abs(position[1])).toBeLessThan(room.depth / 2 - 0.2)
+      }
+    }
+  })
+
   it('kitchen_does_not_overlap_desks_shelves_or_door', () => {
     for (let n = 0; n <= 20; n++) {
       const { room, desks, shelves, door, kitchen } = computeLayout(n)
