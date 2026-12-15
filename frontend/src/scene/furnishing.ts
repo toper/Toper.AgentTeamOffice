@@ -14,7 +14,7 @@ import {
   type Object3D,
 } from 'three'
 import type { OfficeAssets, Recolor } from './assets'
-import type { DeskSlot, OfficeLayout, Point } from './layout'
+import { KEYBOARD_SHARE, type DeskSlot, type OfficeLayout, type Point } from './layout'
 
 /** Colours of the real office: grey striped carpet, white desks, black chairs, light-grey walls. */
 export const PALETTE = {
@@ -179,12 +179,12 @@ export function buildDesk(assets: OfficeAssets, slot: DeskSlot): Group {
     group.add(monitor)
   }
   // Keyboard and mouse near the front edge, within reach of the seated person.
-  group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * 0.3], top))
-  group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * 0.3], top))
+  group.add(at(assets.instance('keyboard', KEYBOARD), [0, deskDepth * KEYBOARD_SHARE], top))
+  group.add(at(assets.instance('mouse', MOUSE), [0.42, deskDepth * KEYBOARD_SHARE], top))
   // A small plant on every other desk, in the front corner away from the mouse; three kinds in turn.
   if (slot.index % 2 === 1) {
     const kind = DESK_PLANTS[Math.floor(slot.index / 2) % DESK_PLANTS.length]
-    const plant = at(assets.instance(kind), [-0.6, deskDepth * 0.3], top)
+    const plant = at(assets.instance(kind), [-0.6, deskDepth * KEYBOARD_SHARE], top)
     plant.scale.multiplyScalar(DESK_PLANT_SCALE)
     group.add(plant)
   }

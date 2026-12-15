@@ -5,9 +5,10 @@ import { clipLayers, poseFor, resolveClip, typesWithHands, type Anim, type ClipL
 import type { CharacterName, CharacterTemplate, OfficeAssets } from './assets'
 import { lighten, SUBAGENT_LIGHTEN, type CharacterPlan } from './characterPlan'
 import { createLabel, createTag } from './labels'
-import { SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
+import { KEYBOARD_SHARE, SEAT_DISTANCE, SIT_FORWARD, SIT_HEIGHT, type OfficeLayout, type Point } from './layout'
 import { planRoute, type ShelfSpots } from './paths'
 import { StateSmoother } from './stateSmoother'
+import { armJoints, findArm, poseArm, type Arm } from './typingPose'
 
 /** What characters share: models, the room plan, the library spots and a redraw request. */
 export interface CharacterContext {
@@ -42,8 +43,11 @@ const ringGeometry = new RingGeometry(RING_RADII[0], RING_RADII[1], 40).rotateX(
  */
 const hitGeometry = new CylinderGeometry(0.3, 0.3, 1, 8).translate(0, 0.5, 0)
 const hitMaterial = new MeshBasicMaterial({ visible: false })
-/** Typing: hands move up and down in turn (amplitude in radians, frequency in Hz). */
-const TYPING = { amplitude: 0.25, hz: 2.6 } as const
+/**
+ * Typing: the fingers tap in turn (Hz); the hands reach for the keyboard in `reachSeconds`. The wrists
+ * are `side` from its middle, `behind` it (towards the person) and `above` the desk top.
+ */
+const TYPING = { hz: 2.6, reachSeconds: 0.3, side: 0.13, behind: 0.15, above: 0.07 } as const
 
 type Place = 'home' | 'shelf' | 'door'
 
@@ -84,9 +88,6 @@ function layerClip(clip: AnimationClip, layer: ClipLayer): AnimationClip {
   }
   return filtered
 }
-
-const Z_AXIS = new Vector3(0, 0, 1)
-const tap = new Quaternion()
 
 /** Instance numbers: a re-appearing id gets a new instance while the old one still walks out. */
 let instances = 0
@@ -137,9 +138,12 @@ export class Character {
   private bubbleText: Pose['bubble'] = null
   private readonly ring: Mesh<RingGeometry, MeshBasicMaterial>
   private ringColor = ''
-  /** The hands the typing movement turns, with their rotation as the clip left it (restored before each mixer update). */
-  private hands: { bone: Bone; base: Quaternion; phase: number }[] = []
+  private arms: Arm[] = []
+  /** The bones the typing pose turns, with their rotation as the clip left it (restored before each mixer update). */
+  private armBases: { bone: Bone; base: Quaternion }[] = []
   private typing = false
+  /** How far the hands are on their way from the clip's pose (0) to the keyboard (1). */
+  private handsOn = 0
   /** What the pointer is tested against; `hovered` keeps the details shown while it is over it. */
   readonly hitArea = new Mesh(hitGeometry, hitMaterial)
   private hovered = false
@@ -195,7 +199,7 @@ export class Character {
 
   /** Typing: the quick hand movement needs a higher frame rate than the slow clips. */
   get lively(): boolean {
-    return this.typing
+    return this.typing || this.handsOn > 0
   }
 
   get moving(): boolean {
@@ -266,10 +270,11 @@ export class Character {
     this.yaw += angleTo(this.yaw, this.targetYaw) * (1 - Math.exp(-TURN_RATE * dt))
     this.root.rotation.y = this.yaw
     this.animate()
-    // The mixer may leave constant tracks alone, so the hands go back to the clip's pose before it runs.
-    for (const hand of this.hands) hand.bone.quaternion.copy(hand.base)
+    // The mixer may leave constant tracks alone, so the arms go back to the clip's pose before it runs.
+    for (const { bone, base } of this.armBases) bone.quaternion.copy(base)
     this.mixer?.update(dt)
-    this.moveHands()
+    for (const { bone, base } of this.armBases) base.copy(bone.quaternion)
+    this.moveHands(dt)
   }
 
   dispose(): void {
@@ -381,16 +386,16 @@ export class Character {
     this.model = this.ctx.assets.instanceCharacter(template)
     this.height = template.size.y
     this.body.add(this.model)
-    this.hands = []
     this.model.traverse(o => {
       if (!(o as Bone).isBone) return
       const bone = o as Bone
       this.rest.push({ bone, position: bone.position.clone(), quaternion: bone.quaternion.clone(), scale: bone.scale.clone() })
-      if (bone.name === 'Bip01_L_Forearm' || bone.name === 'Bip01_R_Forearm')
-        this.hands.push({ bone, base: bone.quaternion.clone(), phase: bone.name === 'Bip01_L_Forearm' ? 0 : Math.PI })
     })
+    this.arms = (['L', 'R'] as const).map(side => findArm(this.model!, side)).filter(arm => arm !== undefined)
+    this.armBases = this.arms.flatMap(armJoints).map(bone => ({ bone, base: bone.quaternion.clone() }))
     this.mixer = new AnimationMixer(this.model)
     this.layersKey = ''
+    this.handsOn = this.typing ? 1 : 0
     this.ctx.invalidate()
   }
 
@@ -453,13 +458,22 @@ export class Character {
   }
 
 
-  /** Typing: after the mixer wrote the seated pose, the hands tap up and down in turn. */
-  private moveHands() {
-    for (const hand of this.hands) {
-      hand.base.copy(hand.bone.quaternion)
-      if (!this.typing) continue
-      const angle = TYPING.amplitude * Math.max(0, Math.sin(this.clock * 0.001 * TYPING.hz * 2 * Math.PI + hand.phase))
-      hand.bone.quaternion.multiply(tap.setFromAxisAngle(Z_AXIS, angle))
+  /** Typing: after the mixer wrote the seated pose, the arms reach for the keyboard and the fingers tap in turn. */
+  private moveHands(dt: number) {
+    // Standing up takes the hands off at once; a pause in typing puts them back gradually.
+    if (this.posture() !== 'seated') this.handsOn = 0
+    else this.handsOn = Math.min(1, Math.max(0, this.handsOn + (this.typing ? dt : -dt) / TYPING.reachSeconds))
+    if (!this.handsOn) return
+    const desk = this.ctx.assets.furniture.desk.size
+    const target = {
+      side: TYPING.side,
+      height: desk.y + TYPING.above,
+      ahead: SEAT_DISTANCE - SIT_FORWARD - desk.z * KEYBOARD_SHARE - TYPING.behind,
+    }
+    for (const arm of this.arms) {
+      const phase = arm.side === 'L' ? 0 : Math.PI
+      const tap = Math.max(0, Math.sin(this.clock * 0.001 * TYPING.hz * 2 * Math.PI + phase))
+      poseArm(arm, this.root, target, tap, this.handsOn)
     }
   }
 
