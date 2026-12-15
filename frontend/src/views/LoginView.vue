@@ -36,7 +36,7 @@ async function submit() {
     <form @submit.prevent="submit">
       <div class="head">
         <h1>Biuro agentów</h1>
-        <p class="muted">Zaloguj się, aby zobaczyć, nad czym pracuje zespół.</p>
+        <p class="muted">Zaloguj się, aby zobaczyć agentów zespołu przy pracy.</p>
       </div>
       <label>
         Login
