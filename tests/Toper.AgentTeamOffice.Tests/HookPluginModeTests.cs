@@ -402,32 +402,6 @@ public class HookPluginModeTests
     [Theory]
     [HookScriptData(Ps1)]
     [HookScriptData(Sh, UnixOnly = true)]
-    public async Task Plugin_send_title_false_leaves_out_title(string script)
-    {
-        using var plugin = new Plugin("http://127.0.0.1:9", NewCode());
-        foreach (var off in new[] { "false", "0" })
-        {
-            var env = plugin.Env();
-            env["ATO_DRY_RUN"] = "1";
-            env["CLAUDE_PLUGIN_OPTION_SEND_TITLE"] = off;
-
-            var run = await RunAsync(script, Fixture("prompt-with-title"), env);
-
-            Assert.Equal(0, run.ExitCode);
-            var payload = JsonDocument.Parse(Assert.Single(Lines(run))).RootElement;
-            Assert.Equal("UserPromptSubmit", payload.GetProperty("event").GetString());
-            Assert.False(payload.TryGetProperty("title", out _), $"title sent with send_title={off}");
-        }
-        var on = plugin.Env();
-        on["ATO_DRY_RUN"] = "1";
-        on["CLAUDE_PLUGIN_OPTION_SEND_TITLE"] = "true";
-        var withTitle = JsonDocument.Parse(Assert.Single(Lines(await RunAsync(script, Fixture("prompt-with-title"), on)))).RootElement;
-        Assert.Equal("Naprawa logowania", withTitle.GetProperty("title").GetString());
-    }
-
-    [Theory]
-    [HookScriptData(Ps1)]
-    [HookScriptData(Sh, UnixOnly = true)]
     public async Task Name_command_renames_and_stores_name(string script)
     {
         var code = NewCode();

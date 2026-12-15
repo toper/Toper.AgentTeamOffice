@@ -1,12 +1,12 @@
 # ato-hook.ps1 - Toper.AgentTeamOffice hook for Claude Code (Windows PowerShell 5.1+).
 #
 # Registered as an async "command" hook in ~/.claude/settings.json. Reads the hook event JSON from stdin
-# and sends ONLY allow-listed metadata (event, session id, agent id/type, tool name, notification type,
-# last segment of cwd, git branch, session title) to POST $env:ATO_URL/api/v1/events.
-# Prompts, tool_input, tool_response, paths and commands are never read into the payload.
+# and sends ONLY allow-listed metadata (event, session id, agent id/type, tool name, notification type)
+# to POST $env:ATO_URL/api/v1/events.
+# Prompts, tool_input, tool_response, paths, git branches, session titles and commands are never read into the
+# payload.
 #
-# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it;
-# ATO_SEND_TITLE=0 leaves out the session title (it may summarize the first prompt).
+# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it.
 # The key is sent only over https; plain http is allowed only for localhost / 127.0.0.1 / ::1.
 # Always exits 0 and prints nothing (outside dry-run). Request timeout 3 s, and the script as a whole
 # stops waiting 4.5 s after it started (Claude Code gives async hooks 5 s).
@@ -28,7 +28,7 @@
 # Files in CLAUDE_PLUGIN_DATA: klucz (the key, one line), imie (the registered name, UTF-8 without BOM);
 # they inherit the ACL of the user profile.
 # Environment: CLAUDE_PLUGIN_OPTION_DISPLAY_NAME (name for the first enrollment only; later the stored one wins),
-# CLAUDE_PLUGIN_OPTION_SEND_TITLE (false / 0 = no session title, like ATO_SEND_TITLE=0), ATO_DRY_RUN=1 as above,
+# ATO_DRY_RUN=1 as above,
 # ATO_OPEN_WITH (tests only: program that gets the link as its only argument instead of the browser).
 # The manual setup wins: with ATO_URL or ATO_KEY set, plugin mode exits 0 without network and without output
 # (open / name print one line pointing to the office page). Enrollment waits at most 2 s for the server, other
@@ -38,7 +38,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Clock = [System.Diagnostics.Stopwatch]::StartNew()
 
-$Client = 'ps1/1.0.0'
+$Client = 'ps1/1.1.0'
 $Utf8 = New-Object System.Text.UTF8Encoding($false)
 $ScriptArgs = @($args)
 $ScriptDir = $PSScriptRoot
@@ -52,57 +52,13 @@ function Get-Text($obj, [string]$name) {
     return $null
 }
 
-function Get-Folder([string]$cwd) {
-    if (-not $cwd) { return $null }
-    $segments = @($cwd -split '[\\/]' | Where-Object { $_ -ne '' })
-    if ($segments.Count -eq 0) { return $null }
-    return $segments[$segments.Count - 1]
-}
-
-function Get-Branch([string]$cwd) {
-    # `git branch --show-current` run in $cwd, given at most 1 s (git can hang on network drives).
-    if (-not $cwd) { return $null }
-    $p = $null
-    try {
-        $git = @(Get-Command git -CommandType Application -ErrorAction Stop)[0].Path
-        $psi = New-Object System.Diagnostics.ProcessStartInfo
-        $psi.FileName = $git
-        $psi.Arguments = 'branch --show-current'
-        $psi.WorkingDirectory = $cwd
-        $psi.UseShellExecute = $false
-        $psi.CreateNoWindow = $true
-        $psi.RedirectStandardInput = $true
-        $psi.RedirectStandardOutput = $true
-        $psi.RedirectStandardError = $true
-        $psi.StandardOutputEncoding = $Utf8
-        $p = [System.Diagnostics.Process]::Start($psi)
-        $p.StandardInput.Close()
-        $stdout = $p.StandardOutput.ReadToEndAsync()
-        $null = $p.StandardError.ReadToEndAsync()
-        if (-not $p.WaitForExit(1000)) {
-            # Kill the whole tree: a wrapper (git.cmd, shim) may have children holding our pipes.
-            try { $null = & "$env:SystemRoot\System32\taskkill.exe" /F /T /PID $p.Id 2>$null } catch { }
-            try { $p.Kill() } catch { }
-            return $null
-        }
-        if ($p.ExitCode -ne 0 -or -not $stdout.Wait(500)) { return $null }
-        $branch = ($stdout.Result -split "`n")[0].Trim()
-        if ($branch) { return $branch }
-    } catch {
-    } finally {
-        if ($null -ne $p) { $p.Dispose() }
-    }
-    return $null
-}
-
-function Get-Payload([bool]$sendTitle) {
+function Get-Payload {
     # Reads the hook event from stdin; returns the allow-listed payload as one JSON line ($null without an event name).
     $stdin = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), $Utf8)
     $hook = $stdin.ReadToEnd() | ConvertFrom-Json
 
     $eventName = Get-Text $hook 'hook_event_name'
     if (-not $eventName) { return $null }
-    $cwd = Get-Text $hook 'cwd'
 
     $payload = [ordered]@{ protocol = 1; event = $eventName }
     $fields = [ordered]@{
@@ -110,11 +66,8 @@ function Get-Payload([bool]$sendTitle) {
         agentId   = Get-Text $hook 'agent_id'
         agentType = Get-Text $hook 'agent_type'
         tool      = Get-Text $hook 'tool_name'
-        folder    = Get-Folder $cwd
     }
     if ($eventName -eq 'Notification') { $fields.notificationType = Get-Text $hook 'notification_type' }
-    if ($eventName -eq 'SessionStart' -or $eventName -eq 'UserPromptSubmit') { $fields.branch = Get-Branch $cwd }
-    if ($eventName -eq 'UserPromptSubmit' -and $sendTitle) { $fields.title = Get-Text $hook 'session_title' }
     foreach ($name in $fields.Keys) {
         if ($null -ne $fields[$name]) { $payload[$name] = $fields[$name] }
     }
@@ -245,8 +198,7 @@ function Send-PluginEvent {
         # No key yet (enrollment happens at SessionStart): nothing is sent.
         if (-not $config -or -not $key) { return }
     }
-    $sendTitle = $env:ATO_SEND_TITLE -ne '0' -and @('false', '0') -notcontains $env:CLAUDE_PLUGIN_OPTION_SEND_TITLE
-    $json = Get-Payload $sendTitle
+    $json = Get-Payload
     if (-not $json) { return }
     if ($dryRun) { Write-Line $json; return }
 
@@ -444,7 +396,7 @@ function Invoke-Plugin {
 try {
     if ($PluginData) { Invoke-Plugin; exit 0 }
 
-    $json = Get-Payload ($env:ATO_SEND_TITLE -ne '0')
+    $json = Get-Payload
     if (-not $json) { exit 0 }
     $body = $Utf8.GetBytes($json)
 

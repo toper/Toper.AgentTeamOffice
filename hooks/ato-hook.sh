@@ -2,12 +2,12 @@
 # ato-hook.sh - Toper.AgentTeamOffice hook for Claude Code (bash + curl; macOS / Linux).
 #
 # Registered as an async "command" hook in ~/.claude/settings.json. Reads the hook event JSON from stdin
-# and sends ONLY allow-listed metadata (event, session id, agent id/type, tool name, notification type,
-# last segment of cwd, git branch, session title) to POST $ATO_URL/api/v1/events.
-# Prompts, tool_input, tool_response, paths and commands are never read into the payload.
+# and sends ONLY allow-listed metadata (event, session id, agent id/type, tool name, notification type)
+# to POST $ATO_URL/api/v1/events.
+# Prompts, tool_input, tool_response, paths, git branches, session titles and commands are never read into the
+# payload.
 #
-# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it;
-# ATO_SEND_TITLE=0 leaves out the session title (it may summarize the first prompt).
+# Environment: ATO_URL, ATO_KEY; ATO_DRY_RUN=1 prints the payload (one JSON line) instead of sending it.
 # The key is sent only over https; plain http is allowed only for localhost / 127.0.0.1 / ::1.
 # JSON is parsed and built with jq when available, otherwise python3; with neither, nothing is sent.
 # Always exits 0 and prints nothing (outside dry-run). Request timeout 3 s.
@@ -28,34 +28,23 @@
 # <script dir>/../config.json; missing or unreadable = exit 0 without output.
 # Files in CLAUDE_PLUGIN_DATA (mode 600, the dir 700): klucz (the key, one line), imie (the registered name).
 # Environment: CLAUDE_PLUGIN_OPTION_DISPLAY_NAME (name for the first enrollment only; later the stored one wins),
-# CLAUDE_PLUGIN_OPTION_SEND_TITLE (false / 0 = no session title, like ATO_SEND_TITLE=0), ATO_DRY_RUN=1 as above,
+# ATO_DRY_RUN=1 as above,
 # ATO_OPEN_WITH (tests only: program that gets the link as its only argument instead of the browser).
 # The manual setup wins: with ATO_URL or ATO_KEY set, plugin mode exits 0 without network and without output
 # (open / name print one line pointing to the office page). Enrollment waits at most 2 s for the server,
 # other requests 3 s.
 
-CLIENT="sh/1.0.0"
+CLIENT="sh/1.1.0"
 
-# Prints "<hook_event_name>\n<cwd>" (non-string values become empty).
-read_event_and_cwd() {
+# Prints the allow-listed payload of the hook event on stdin (nothing without an event name).
+event_payload() {
+  local ts
+  ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   if [ "$TOOL" = jq ]; then
-    jq -r '(.hook_event_name | strings // ""), (.cwd | strings // "")'
-  else
-    python3 -c '
-import json, sys
-d = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-s = lambda v: v if isinstance(v, str) else ""
-sys.stdout.buffer.write((s(d.get("hook_event_name")) + "\n" + s(d.get("cwd"))).encode("utf-8"))
-'
-  fi
-}
-
-# Builds the payload from the allow-list only. Args: ts folder branch send_title (0 = no title).
-build_payload() {
-  if [ "$TOOL" = jq ]; then
-    jq -c --arg ts "$1" --arg folder "$2" --arg branch "$3" --arg sendTitle "$4" --arg client "$CLIENT" '
+    jq -c --arg ts "$ts" --arg client "$CLIENT" '
       def text: if type == "string" and length > 0 then . else null end;
       (.hook_event_name | text) as $e
+      | select($e != null)
       | {
           protocol: 1,
           event: $e,
@@ -64,9 +53,6 @@ build_payload() {
           agentType: (.agent_type | text),
           tool: (.tool_name | text),
           notificationType: (if $e == "Notification" then (.notification_type | text) else null end),
-          folder: ($folder | text),
-          branch: ($branch | text),
-          title: (if $e == "UserPromptSubmit" and $sendTitle != "0" then (.session_title | text) else null end),
           ts: $ts,
           client: $client
         }
@@ -75,10 +61,12 @@ build_payload() {
     python3 -c '
 import json, sys
 d = json.loads(sys.stdin.buffer.read().decode("utf-8"))
-ts, folder, branch, send_title, client = sys.argv[1:6]
+ts, client = sys.argv[1:3]
 def text(v):
     return v if isinstance(v, str) and v else None
 e = text(d.get("hook_event_name"))
+if e is None:
+    sys.exit(1)
 p = {
     "protocol": 1,
     "event": e,
@@ -87,14 +75,11 @@ p = {
     "agentType": text(d.get("agent_type")),
     "tool": text(d.get("tool_name")),
     "notificationType": text(d.get("notification_type")) if e == "Notification" else None,
-    "folder": text(folder),
-    "branch": text(branch),
-    "title": text(d.get("session_title")) if e == "UserPromptSubmit" and send_title != "0" else None,
     "ts": ts,
     "client": client,
 }
 print(json.dumps({k: v for k, v in p.items() if v is not None}, separators=(",", ":")))
-' "$1" "$2" "$3" "$4" "$CLIENT"
+' "$ts" "$CLIENT"
   fi
 }
 
@@ -116,51 +101,6 @@ secure_target() {
     localhost | 127.0.0.1 | '[::1]') return 0 ;;
   esac
   return 1
-}
-
-# Prints the current branch of the repo in $1. git gets at most 1 s (it can hang on network drives):
-# it runs in the background with output to a temp file (so a killed git cannot leave a pipe open)
-# and a watchdog kills it on overrun. Works without coreutils `timeout` (absent on macOS).
-read_branch() {
-  local out pid watchdog rc
-  out=$(mktemp) || return 1
-  git -C "$1" branch --show-current >"$out" 2>/dev/null </dev/null &
-  pid=$!
-  ( trap 'kill "$nap" 2>/dev/null' TERM; sleep 1 & nap=$!; wait "$nap" && kill -9 "$pid" ) >/dev/null 2>&1 </dev/null &
-  watchdog=$!
-  wait "$pid"
-  rc=$?
-  kill "$watchdog" 2>/dev/null
-  [ "$rc" = 0 ] && head -n 1 "$out"
-  rm -f "$out"
-  return "$rc"
-}
-
-# Prints the allow-listed payload of the hook event on stdin (nothing without an event name).
-# Arg: send_title (0 = no title).
-event_payload() {
-  local input event_cwd event cwd folder branch ts
-  input=$(cat) || return 1
-  # The trailing "." keeps an empty cwd from being swallowed by $( ).
-  event_cwd=$(printf '%s' "$input" | read_event_and_cwd && printf '.') || return 1
-  event_cwd=${event_cwd%.}
-  event=${event_cwd%%$'\n'*}
-  cwd=${event_cwd#*$'\n'}
-  cwd=${cwd%$'\n'}
-  [ -n "$event" ] || return 1
-
-  # folder = last non-empty segment of cwd, with \ and / both treated as separators
-  folder=${cwd//\\//}
-  while [ "${folder%/}" != "$folder" ]; do folder=${folder%/}; done
-  folder=${folder##*/}
-
-  branch=""
-  if [ -n "$cwd" ] && { [ "$event" = SessionStart ] || [ "$event" = UserPromptSubmit ]; }; then
-    branch=$(read_branch "$cwd") || branch=""
-  fi
-
-  ts=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-  printf '%s' "$input" | build_payload "$ts" "$folder" "$branch" "$1"
 }
 
 # ---- Plugin mode ----------------------------------------------------------------------------------------------
@@ -293,15 +233,14 @@ request() {
 }
 
 plugin_event() {
-  local send_title=$ATO_SEND_TITLE key payload status
-  case "$CLAUDE_PLUGIN_OPTION_SEND_TITLE" in [Ff][Aa][Ll][Ss][Ee] | 0) send_title=0 ;; esac
+  local key payload status
   if [ "$ATO_DRY_RUN" != 1 ]; then
     load_config || return 0
     key=$(read_key)
     # No key yet (enrollment happens at SessionStart): nothing is sent.
     [ -n "$key" ] || return 0
   fi
-  payload=$(event_payload "$send_title") || return 0
+  payload=$(event_payload) || return 0
   [ -n "$payload" ] || return 0
   if [ "$ATO_DRY_RUN" = 1 ]; then
     printf '%s\n' "$payload"
@@ -410,7 +349,8 @@ plugin_id() {
   printf 'biuro'
 }
 
-# Best effort: claude plugin configure <id> --values-stdin, given at most 3 s (watchdog as in read_branch).
+# Best effort: claude plugin configure <id> --values-stdin, given at most 3 s: it runs in the
+# background and a watchdog kills it on overrun. Works without coreutils `timeout` (absent on macOS).
 configure_plugin() {
   local values pid watchdog rc
   command -v claude >/dev/null 2>&1 || return 1
@@ -503,7 +443,7 @@ main() {
   detect_tool || return 0
 
   local payload
-  payload=$(event_payload "$ATO_SEND_TITLE") || return 0
+  payload=$(event_payload) || return 0
   [ -n "$payload" ] || return 0
 
   if [ "$ATO_DRY_RUN" = 1 ]; then
