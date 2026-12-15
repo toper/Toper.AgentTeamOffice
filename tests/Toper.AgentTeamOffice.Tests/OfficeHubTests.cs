@@ -99,6 +99,37 @@ public class OfficeHubTests
         Assert.Equal(ActorState.Library, session.GetProperty("state").GetString());
     }
 
+    /// <summary>The whole way of a hook event: the HTTP request, the live delta and a later snapshot.</summary>
+    [Fact]
+    public async Task Folder_branch_and_title_sent_over_http_never_reach_a_client()
+    {
+        var (app, cookie, userId) = await SetupAsync();
+        using var _a = app;
+        var (_, key) = await TestUsers.AddKeyAsync(app, userId);
+        using var hook = TestUsers.BearerClient(app, key);
+        await using var watching = Connect(app, cookie);
+        var updates = Listen(watching, "sessionUpdated");
+        await watching.StartAsync();
+
+        using var body = new StringContent(ReadEvent.Replace("{\"event\"", "{\"protocol\":1,\"event\""),
+            System.Text.Encoding.UTF8, "application/json");
+        var response = await hook.PostAsync("/api/v1/events", body);
+        Assert.Equal(System.Net.HttpStatusCode.Accepted, response.StatusCode);
+        var update = await NextAsync(updates, app, BroadcastStep);
+
+        await using var joining = Connect(app, cookie);
+        var snapshots = Listen(joining, "snapshot");
+        await joining.StartAsync();
+        var snapshot = await NextAsync(snapshots, app, BroadcastStep);
+
+        Assert.Single(snapshot.GetProperty("sessions").EnumerateArray());
+        foreach (var payload in new[] { update, snapshot })
+        {
+            Assert.DoesNotContain("tajn", payload.GetRawText());
+            Assert.DoesNotContain("\"folder\"", payload.GetRawText());
+        }
+    }
+
     [Fact]
     public async Task Client_receives_sessionUpdated_after_ingest()
     {
