@@ -18,18 +18,12 @@ public sealed record HookEvent(
     string? AgentId,
     string? AgentType,
     string? Tool,
-    string? NotificationType,
-    string? Folder,
-    string? Branch,
-    string? Title);
+    string? NotificationType);
 
 public sealed record SessionView(
     string Key,
     int UserId,
     string SessionId,
-    string? Folder,
-    string? Branch,
-    string? Title,
     string State,
     DateTimeOffset LastEventAt);
 

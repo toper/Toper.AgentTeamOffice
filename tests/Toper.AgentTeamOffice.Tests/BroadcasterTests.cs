@@ -9,7 +9,7 @@ public class BroadcasterTests
 {
     private static readonly DateTimeOffset T = new(2026, 12, 10, 10, 0, 0, TimeSpan.Zero);
 
-    private static SessionView Session(string state) => new("1:s", 1, "s", "app", null, null, state, T);
+    private static SessionView Session(string state) => new("1:s", 1, "s", state, T);
     private static SubagentView Sub(string state) => new("1:s:a", "1:s", 1, "a", null, state, T);
 
     [Theory]

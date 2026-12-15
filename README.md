@@ -33,11 +33,11 @@
 Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
 
 - 🪑 **Każdy ma swoje biurko** z tabliczką z imieniem na bocznej desce (do przeczytania po przybliżeniu). Puste biurko oznacza, że tej osoby dziś nie ma.
-- 🏗️ **Biuro rośnie razem z zespołem:** na starcie ma 4 pary biurek, a gdy wszystkie są zajęte, kolejna osoba dostaje biurko w nowej parze i biuro dobudowuje się u wszystkich na żywo. Nad postaciami widać tylko imiona (u subagentów: typ agenta); folder, gałąź i tytuł sesji pokazują się po najechaniu myszką na postać albo jej imię.
+- 🏗️ **Biuro rośnie razem z zespołem:** na starcie ma 4 pary biurek, a gdy wszystkie są zajęte, kolejna osoba dostaje biurko w nowej parze i biuro dobudowuje się u wszystkich na żywo. Nad postaciami widać tylko imiona (u subagentów: typ agenta).
 - 🧑‍💻 **Realistyczna postać na krążku w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów i czyta, myśli, czeka na zgodę z podniesioną ręką albo odpoczywa rozsiadła na krześle.
 - 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 30 (15 kobiet, 15 mężczyzn, stroje biurowe i codzienne); admin może ją zmienić w panelu. Zmianę od razu widać u wszystkich. Kto nie wybrał, ma postać domyślną (mężczyzna w białej koszuli).
-- 🧑‍🤝‍🧑 **Subagenci pojawiają się jako mniejsze klony postaci swojego właściciela** (nad głową typ, np. „Explore”, a po najechaniu „Marek · Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
-- 🏷️ **Nad biurkiem widać, nad czym pracuje dana osoba:** `katalog · gałąź` i tytuł sesji.
+- 🧑‍🤝‍🧑 **Subagenci pojawiają się jako mniejsze klony postaci swojego właściciela** (nad głową typ, np. „Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
+- 🤫 **Nie widać, nad czym kto pracuje:** katalogu, gałęzi ani tytułu sesji serwer nie zapisuje i nikomu nie pokazuje.
 - 💬 **Czat dla oglądających** po prawej stronie biura: każdy zalogowany (także wspólne konto podglądu – z własnym podpisem, oznaczony jako „gość”) może coś napisać, inni widzą to na żywo; serwer trzyma w pamięci ostatnie 100 wiadomości (znikają po restarcie), limit 500 znaków i 1 wiadomość na sekundę na osobę, panel można zwinąć.
 - 🌗 **Ciemny i jasny motyw** (domyślnie ciemny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
 - 🔖 **Wersja builda w stopce** (np. „Pirios · wersja 2026.12.10-1432”: data i godzina budowania).
@@ -107,6 +107,8 @@ Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa
 
 </td></tr>
 </table>
+
+Katalog, gałąź i tytuł sesji skrypt nadal wysyła, ale serwer je od razu odrzuca: nie zapamiętuje ich i nie przekazuje do przeglądarek.
 
 Kto nie chce wysyłać tytułu sesji, dopisuje w `env` w `~/.claude/settings.json` zmienną `"ATO_SEND_TITLE": "0"` (domyślnie nieustawiona, czyli tytuł jest wysyłany; serwer jej nie generuje).
 
@@ -275,7 +277,7 @@ Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej 
 | Pytanie | Wynik |
 |---|---|
 | (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | Działa: komenda z konfiguracji uruchamia `ato-hook.ps1`, zdarzenia docierają do serwera. |
-| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł) | W trybie `claude -p` nie przychodzi – opis po najechaniu na postać pokazuje wtedy tylko `folder · gałąź`. Sesja interaktywna: do potwierdzenia. Tytuł nadaje Claude Code i może on streszczać pierwszy prompt (sam prompt nie jest wysyłany); `ATO_SEND_TITLE=0` wyłącza wysyłanie tytułu. |
+| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł) | W trybie `claude -p` nie przychodzi. Serwer i tak odrzuca tytuł. Sesja interaktywna: do potwierdzenia. Tytuł nadaje Claude Code i może on streszczać pierwszy prompt (sam prompt nie jest wysyłany); `ATO_SEND_TITLE=0` wyłącza wysyłanie tytułu. |
 | (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | Tak: subagent pojawia się jako „Imię · Explore”, jego narzędzia zmieniają jego stan (Glob/Grep → biblioteka, Bash → komputer), `SubagentStop` go usuwa. |
 | (d) Jakie wartości przyjmuje `notification_type` | Nie wystąpiło w teście (`claude -p` nie pyta o zgodę); obsługiwane `permission_prompt` i `idle_prompt`. |
 | (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | Start skryptu ok. 0,3 s; delta na żywo ok. 1–2 s po zdarzeniu. Odczyty trwają ok. 0,1 s, dlatego frontend wygładza krótkie wizyty w bibliotece. |

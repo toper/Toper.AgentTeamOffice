@@ -303,7 +303,6 @@ public class HookScriptTests
         var (sessions, _) = app.Services.GetRequiredService<OfficeState>().Live();
         var session = Assert.Single(sessions);
         Assert.Equal("sess-e2e-" + script, session.SessionId);
-        Assert.Equal("Zażółć gęślą", session.Folder);
     }
 
     [Theory]

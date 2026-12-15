@@ -1,6 +1,9 @@
 namespace Toper.AgentTeamOffice.Web.Ingest;
 
-/// <summary>Wire format of a hook event. Unknown JSON fields are ignored by the deserializer.</summary>
+/// <summary>
+/// Wire format of a hook event. Unknown JSON fields are ignored by the deserializer; that includes
+/// folder, branch and title, which hook scripts send but the office must neither keep nor show.
+/// </summary>
 public sealed record HookEventDto(
     int Protocol,
     string? Event,
@@ -9,8 +12,5 @@ public sealed record HookEventDto(
     string? AgentType,
     string? Tool,
     string? NotificationType,
-    string? Folder,
-    string? Branch,
-    string? Title,
     string? Ts,
     string? Client);

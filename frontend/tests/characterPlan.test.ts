@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CHARACTERS } from '../src/scene/assets'
-import { DEFAULT_CHARACTER, lighten, modelFor, planCharacters, SUBAGENT_SCALE, syncArrivals, taskPlate } from '../src/scene/characterPlan'
+import { DEFAULT_CHARACTER, lighten, modelFor, planCharacters, SUBAGENT_SCALE, syncArrivals } from '../src/scene/characterPlan'
 import { CHARACTER_SCALE, computeLayout } from '../src/scene/layout'
 import { session, subagent, user } from './fixtures'
 
@@ -11,11 +11,10 @@ const jarek = user(1, { displayName: 'Jarek', color: '#2c7be5' })
 const byKind = (plan: ReturnType<typeof planCharacters>, kind: string) => plan.characters.filter(c => c.kind === kind)
 
 describe('planCharacters', () => {
-  it('main_label_is_display_name', () => {
+  it('main_name_is_display_name', () => {
     const plan = planCharacters(jarek, [session('1:a', 1, at(1))], [], slot)
 
     const [main] = byKind(plan, 'main')
-    expect(main.label).toBe('Jarek')
     expect(main.name).toBe('Jarek')
     expect(main.id).toBe('1:a')
     expect(main.home).toEqual(slot.sitPosition)
@@ -25,7 +24,7 @@ describe('planCharacters', () => {
     expect(main.tint).toBe('base')
   })
 
-  it('subagent_label_has_agent_type_or_agent', () => {
+  it('subagent_name_is_agent_type_or_agent', () => {
     const plan = planCharacters(
       jarek,
       [session('1:a', 1, at(1))],
@@ -33,23 +32,19 @@ describe('planCharacters', () => {
       slot,
     )
 
-    expect(byKind(plan, 'subagent').map(c => c.label).sort()).toEqual(['Jarek · Explore', 'Jarek · agent'])
-    // Over the subagent only its type; the owner is in the hover details.
     expect(byKind(plan, 'subagent').map(c => c.name).sort()).toEqual(['Explore', 'agent'])
   })
 
-  it('helper_label_has_folder', () => {
+  it('helper_has_only_the_persons_name', () => {
     const plan = planCharacters(
       jarek,
-      [session('1:a', 1, at(5)), session('1:b', 1, at(1), { folder: 'ToperTriton', branch: 'dev', title: 'Silnik' })],
+      [session('1:a', 1, at(5)), session('1:b', 1, at(1))],
       [],
       slot,
     )
 
     const [helper] = byKind(plan, 'helper')
-    expect(helper.label).toBe('Jarek · ToperTriton')
     expect(helper.name).toBe('Jarek')
-    expect(helper.plate).toEqual({ line1: 'Jarek · ToperTriton · dev', line2: 'Silnik', tooltip: 'ToperTriton · dev\nSilnik' })
     expect(helper.home).toEqual(slot.helperSpots[0].position)
     expect(helper.seated).toBe(false)
   })
@@ -175,32 +170,6 @@ describe('planCharacters', () => {
     const plan = planCharacters(jarek, [session('1:a', 1, at(1))], [1, 2, 3].map(i => subagent(`s${i}`, '1:a', 1, at(i))), slot)
 
     expect(new Set(byKind(plan, 'subagent').map(c => c.tagLift ?? 0)).size).toBe(2)
-  })
-})
-
-describe('taskPlate', () => {
-  it('two_lines_with_folder_branch_and_title', () => {
-    expect(taskPlate(session('1:a', 1, at(1), { folder: 'app', branch: 'main', title: 'Napraw logowanie' }))).toEqual({
-      line1: 'app · main',
-      line2: 'Napraw logowanie',
-      tooltip: 'app · main\nNapraw logowanie',
-    })
-  })
-
-  it('one_line_without_title', () => {
-    expect(taskPlate(session('1:a', 1, at(1), { folder: 'app', branch: null, title: null }))).toEqual({
-      line1: 'app',
-      line2: null,
-      tooltip: 'app',
-    })
-  })
-
-  it('long_title_is_shortened_but_full_in_tooltip', () => {
-    const title = 'x'.repeat(100)
-    const plate = taskPlate(session('1:a', 1, at(1), { folder: 'app', branch: 'main', title }))
-
-    expect(plate.line2).toBe('x'.repeat(39) + '…')
-    expect(plate.tooltip).toBe(`app · main\n${title}`)
   })
 })
 

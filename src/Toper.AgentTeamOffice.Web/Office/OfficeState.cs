@@ -10,11 +10,10 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
     private sealed class SessionRec(int userId, string sessionId)
     {
         public string Key { get; } = $"{userId}:{sessionId}";
-        public string? Folder, Branch, Title;
         public string State = ActorState.Idle;
         public DateTimeOffset LastEventAt;
 
-        public SessionView ToView() => new(Key, userId, sessionId, Folder, Branch, Title, State, LastEventAt);
+        public SessionView ToView() => new(Key, userId, sessionId, State, LastEventAt);
     }
 
     private sealed class SubagentRec(SessionRec session, int userId, string agentId)
@@ -67,9 +66,6 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
             var before = created ? null : session.ToView();
 
             session.LastEventAt = now;
-            if (!string.IsNullOrEmpty(e.Folder)) session.Folder = e.Folder;
-            if (!string.IsNullOrEmpty(e.Branch)) session.Branch = e.Branch;
-            if (e.Event == "UserPromptSubmit" && !string.IsNullOrEmpty(e.Title)) session.Title = e.Title;
 
             var sessionLevel = IsSessionLevel(e);
             if (sessionLevel)
