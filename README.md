@@ -2,7 +2,7 @@
 
 # 🏢 Toper.AgentTeamOffice
 
-**Wspólne, izometryczne biuro, w którym widać na żywo, nad czym pracuje cały zespół i co robią jego agenci Claude Code.**
+**Wspólne, izometryczne biuro, które na żywo pokazuje, co robią agenci Claude Code całego zespołu.**
 
 <img src="docs/assets/office-scene.png" alt="Izometryczny widok biura w ciemnym motywie: dwanaście białych biurek z roślinami, jedenaście ma właścicieli, a tabliczki z imionami są przyklejone do bocznych desek biurek (Jarek K., Łukasz W., Paweł K., Arkadiusz G., Piotr K., Paweł M., Krzysztof G., Patrycja J., Damian T., Artur V., Rafał T.). Większość osób pisze przy komputerze, Paweł K. i Patrycja J. przeglądają regały z książkami, Piotr K. i Damian T. myślą z dymkiem z wielokropkiem, Arkadiusz G. podnosi rękę i czeka na zgodę z pomarańczowym pytajnikiem, obok Jarka stoją jego dwaj subagenci, wyglądający tak samo jak on, a na tylnej ścianie nad szafkami jest logo Pirios" width="800">
 
