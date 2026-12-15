@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { computeLayout, type Point } from '../src/scene/layout'
-import { islandsOf, planRoute, ShelfSpots } from '../src/scene/paths'
+import { islandsOf, planRoute, ShelfSpots, SpotPool } from '../src/scene/paths'
 
 const layout = computeLayout(12)
 const islands = islandsOf(layout)
@@ -45,6 +45,20 @@ describe('planRoute', () => {
   it('a_short_free_walk_is_a_straight_line', () => {
     const [shelf] = layout.shelves
     expect(planRoute(layout, shelf.standSpots[0], shelf.standSpots[2])).toEqual([shelf.standSpots[0], shelf.standSpots[2]])
+  })
+})
+
+describe('SpotPool', () => {
+  it('tells_when_no_spot_of_its_own_is_left', () => {
+    const pool = new SpotPool([{ position: [0, 0], facing: 0 }, { position: [1, 0], facing: 0 }])
+    pool.reserve('a', [0, 0])
+    expect(pool.hasFree('b')).toBe(true)
+    pool.reserve('b', [0, 0])
+
+    expect(pool.hasFree('a')).toBe(true)
+    expect(pool.hasFree('c')).toBe(false)
+    pool.release('a')
+    expect(pool.hasFree('c')).toBe(true)
   })
 })
 

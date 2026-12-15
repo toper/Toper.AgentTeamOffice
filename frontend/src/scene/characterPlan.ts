@@ -1,5 +1,6 @@
-import type { ActorState, SessionView, SubagentView, UserView } from '../api/types'
+import type { Doing, SessionView, SubagentView, UserView } from '../api/types'
 import { buildDeskModel, MAX_VISIBLE_SUBAGENTS } from '../office/deskModel'
+import { lookOf, type Look } from '../office/look'
 import { isCharacterName, type CharacterName } from './assets'
 import { CHARACTER_SCALE, type DeskSlot, type Point } from './layout'
 
@@ -16,7 +17,12 @@ export interface CharacterPlan {
   kind: 'main' | 'helper' | 'subagent'
   /** The only text shown over the character: the person's name, or the agent type of a subagent. */
   name: string
-  state: ActorState
+  look: Look
+  /** The last thing that happened to it and how many there were: shown for a moment when the count grows. */
+  signal: string | null
+  signalSeq: number
+  /** The session a subagent works for (the character that gives it its task). */
+  owner?: string
   /** Where the character belongs: on the chair (main), beside it (helper) or on the arc (subagent). */
   home: Point
   facing: number
@@ -93,6 +99,8 @@ function assignSpots(newestFirst: string[], previous: Map<string, number>, count
   return spots
 }
 
+const doingOf = (d: Doing) => ({ look: lookOf(d), signal: d.signal ?? null, signalSeq: d.signalSeq ?? 0 })
+
 const newestFirst = (a: { lastEventAt: string; key: string }, b: { lastEventAt: string; key: string }) =>
   Date.parse(b.lastEventAt) - Date.parse(a.lastEventAt) || a.key.localeCompare(b.key)
 
@@ -126,7 +134,7 @@ export function planCharacters(
       id: main.key,
       kind: 'main',
       name: user.displayName,
-      state: main.state,
+      ...doingOf(main),
       home: slot.sitPosition,
       facing: slot.facing,
       seated: true,
@@ -145,7 +153,7 @@ export function planCharacters(
       id: s.key,
       kind: 'helper',
       name: user.displayName,
-      state: s.state,
+      ...doingOf(s),
       home: spot.position,
       facing: spot.facing,
       seated: false,
@@ -172,7 +180,8 @@ export function planCharacters(
       id: a.key,
       kind: 'subagent',
       name: a.agentType ?? 'agent',
-      state: a.state,
+      ...doingOf(a),
+      owner: a.sessionKey,
       home: spot.position,
       facing: spot.facing,
       seated: false,

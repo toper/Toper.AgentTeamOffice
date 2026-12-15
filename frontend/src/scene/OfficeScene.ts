@@ -20,7 +20,7 @@ import { buildDecor, buildDesk, buildKitchen, buildLibrary, buildLogo, buildRoom
 import { createLabel } from './labels'
 import type { OfficeLayout } from './layout'
 import { createNamePlate, disposeNamePlate } from './namePlate'
-import { ShelfSpots } from './paths'
+import { ShelfSpots, SpotPool } from './paths'
 
 // Classic isometric view: 45° around the vertical axis, ~35.26° down (camera on the (1,1,1) diagonal).
 const VIEW_DIRECTION = new Vector3(1, 1, 1).normalize()
@@ -263,6 +263,7 @@ export class OfficeScene {
       assets,
       layout,
       shelves: new ShelfSpots(layout.shelves),
+      coffee: new SpotPool(layout.kitchen.coffeeSpots),
       invalidate: () => this.invalidate(),
     }
     this.syncCharacters()
@@ -430,6 +431,8 @@ export class OfficeScene {
       this.lastFrame = now
       this.lastRender = now
       this.dirty = false
+      const talking = new Set([...this.characters.values()].map(c => c.briefedBy))
+      for (const [id, c] of this.characters) c.talking = talking.has(id)
       for (const c of [...this.characters.values(), ...this.leaving]) c.tick(dt)
       this.updateMonitors()
       this.labelRenderer.domElement.classList.toggle('far', this.camera.zoom < FAR_ZOOM)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { ActorState } from '../src/api/types'
-import { LIBRARY_MIN_MS, LIBRARY_RETURN_MS, MAX_LAG_MS, StateSmoother } from '../src/scene/stateSmoother'
+import type { Look } from '../src/office/look'
+import { LIBRARY_MIN_MS, LIBRARY_RETURN_MS, MAX_LAG_MS, PHONE_MIN_MS, StateSmoother } from '../src/scene/stateSmoother'
 
 describe('StateSmoother', () => {
   it('starts_with_the_initial_state', () => {
@@ -66,15 +66,33 @@ describe('StateSmoother', () => {
     expect(s.nextChangeAt()).toBe(1000 + LIBRARY_MIN_MS)
   })
 
+  it('a_quick_call_keeps_the_phone_in_the_hand_for_a_moment', () => {
+    const s = new StateSmoother('thinking', 0)
+    s.observe('phoneText', 1000)
+    s.observe('thinking', 1200)
+
+    expect(s.nextChangeAt()).toBe(1000 + PHONE_MIN_MS)
+    expect(s.current(1000 + PHONE_MIN_MS - 1)).toBe('phoneText')
+    expect(s.current(1000 + PHONE_MIN_MS)).toBe('thinking')
+  })
+
+  it('asking_for_a_decision_puts_the_phone_away_at_once', () => {
+    const s = new StateSmoother('phoneCall', 0)
+    s.observe('phoneCall', 1000)
+    s.observe('waiting', 1100)
+
+    expect(s.current(1100)).toBe('waiting')
+  })
+
   it('never_lags_the_store_by_more_than_3_seconds', () => {
     expect(MAX_LAG_MS).toBeLessThanOrEqual(3000)
-    const states: ActorState[] = ['computer', 'library', 'thinking', 'waiting', 'idle']
+    const states: Look[] = ['computer', 'library', 'thinking', 'waiting', 'idle', 'phoneCall', 'phoneText']
     let seed = 42
     const random = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31)
 
     for (let run = 0; run < 30; run++) {
       const s = new StateSmoother('idle', 0)
-      const history: { at: number; state: ActorState }[] = [{ at: 0, state: 'idle' }]
+      const history: { at: number; state: Look }[] = [{ at: 0, state: 'idle' }]
       let t = 0
       for (let i = 0; i < 60; i++) {
         t += Math.floor(random() * 2500)

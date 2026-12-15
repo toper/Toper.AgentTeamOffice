@@ -35,6 +35,19 @@ describe('planCharacters', () => {
     expect(byKind(plan, 'subagent').map(c => c.name).sort()).toEqual(['Explore', 'agent'])
   })
 
+  it('activities_and_signals_reach_the_character_and_a_subagent_knows_its_owner', () => {
+    const plan = planCharacters(
+      jarek,
+      [session('1:a', 1, at(1), { state: 'library', activity: 'web', signal: 'toolFailed', signalSeq: 2 })],
+      [subagent('x', '1:a', 1, at(2))],
+      slot,
+    )
+
+    expect(byKind(plan, 'main')[0]).toMatchObject({ look: 'phoneCall', signal: 'toolFailed', signalSeq: 2 })
+    expect(byKind(plan, 'main')[0].owner).toBeUndefined()
+    expect(byKind(plan, 'subagent')[0]).toMatchObject({ owner: '1:a', signal: null, signalSeq: 0 })
+  })
+
   it('helper_has_only_the_persons_name', () => {
     const plan = planCharacters(
       jarek,

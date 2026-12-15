@@ -1,6 +1,6 @@
 import { Bone, Group, Vector3 } from 'three'
 import { describe, expect, it } from 'vitest'
-import { armJoints, findArm, poseArm, type TypingTarget } from '../src/scene/typingPose'
+import { armJoints, findArm, poseArm, type HandTarget } from '../src/scene/typingPose'
 
 /** A seated body facing +z, arms hanging down: shoulder at 1.1, upper arm 0.28, forearm 0.26. */
 function body() {
@@ -26,7 +26,7 @@ function body() {
   return root
 }
 
-const target: TypingTarget = { side: 0.13, height: 0.82, ahead: 0.35 }
+const target: HandTarget = { side: 0.13, height: 0.82, ahead: 0.35, palm: 'down' }
 const local = (root: Group, bone: Bone) => root.worldToLocal(bone.getWorldPosition(new Vector3()))
 
 describe('poseArm', () => {
@@ -54,6 +54,24 @@ describe('poseArm', () => {
       const [index, little] = ['Finger1', 'Finger4'].map(f => local(root, root.getObjectByName(`Bip01_${side}_${f}`) as Bone))
       expect(index.z - local(root, arm.hand).z).toBeGreaterThan(0.06)
       expect(Math.abs(index.x)).toBeLessThan(Math.abs(little.x))
+    }
+  })
+
+  it('turns_the_palms_as_asked', () => {
+    const root = body()
+    for (const side of ['L', 'R'] as const) {
+      const arm = findArm(root, side)!
+      const fingers = (palm: HandTarget['palm']) => {
+        poseArm(arm, root, { ...target, palm }, 0, 1)
+        root.updateMatrixWorld(true)
+        return ['Finger1', 'Finger4'].map(f => local(root, root.getObjectByName(`Bip01_${side}_${f}`) as Bone))
+      }
+      const [upIndex, upLittle] = fingers('up')
+      expect(Math.abs(upIndex.x)).toBeGreaterThan(Math.abs(upLittle.x))
+      const [inIndex, inLittle] = fingers('in')
+      expect(inIndex.y).toBeGreaterThan(inLittle.y)
+      const [forwardIndex] = fingers('forward')
+      expect(forwardIndex.y).toBeGreaterThan(local(root, arm.hand).y + 0.05)
     }
   })
 

@@ -50,10 +50,18 @@ Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. 
 | | Postać… | Kiedy |
 |:-:|---|---|
 | ⌨️ | **siedzi przy komputerze i pisze** | agent edytuje pliki, uruchamia komendy (`Edit`, `Write`, `Bash`, …) |
-| 📚 | **idzie do biblioteczki i czyta** | agent czyta i szuka (`Read`, `Grep`, `Glob`, `WebSearch`, `WebFetch`) |
+| 📚 | **idzie do biblioteczki i czyta** | agent czyta i szuka (`Read`, `Grep`, `Glob`, …) |
+| 📞 | **rozmawia przez telefon** | agent szuka w internecie (`WebSearch`, `WebFetch`) |
+| 📱 | **pisze na telefonie** | agent korzysta z narzędzia MCP (`mcp__*`) |
 | 💭 | **siedzi z rękami na biurku i myśli** | model pracuje między wywołaniami narzędzi |
+| 🗣️ | **rozmawia, a nowa osoba obok słucha** | agent uruchomił subagenta i przekazuje mu zadanie |
+| 📄 | **porządkuje papiery na biurku** | trwa kompaktowanie kontekstu |
+| ❗ | **ma przez chwilę czerwony dymek „!”** | wywołanie narzędzia się nie powiodło |
+| 🙌 | **unosi ręce z radości** | zadanie z listy ukończone |
 | ✋ | **podnosi rękę** | agent czeka na zgodę użytkownika |
-| 😌 | **rozsiada się wygodnie na krześle, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie |
+| 😌 | **rozsiada się wygodnie na krześle, monitor przygaszony** | tura zakończona, agent czeka na kolejne polecenie (najpierw zielony dymek „✓”) |
+| ☕ | **idzie do kącika na kawę, później ziewa** | dłuższa bezczynność |
+| 💤 | **rozkłada ręce, potem dymek „zzz”** | turę przerwał błąd API albo limit |
 | 🚪 | **wchodzi / wychodzi drzwiami** | sesja się zaczyna / kończy (albo wygasa po dłuższej ciszy) |
 
 Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`.

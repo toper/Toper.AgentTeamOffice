@@ -244,7 +244,7 @@ public class OfficeStateTests
     public void Unknown_event_touches_only_LastEventAt()
     {
         _state.Apply(1, Ev("UserPromptSubmit"), T0);
-        var deltas = _state.Apply(1, Ev("PreCompact"), T0.AddSeconds(9));
+        var deltas = _state.Apply(1, Ev("ConfigChange"), T0.AddSeconds(9));
         Assert.Empty(deltas);
         Assert.Equal(T0.AddSeconds(9), Session().LastEventAt);
     }
@@ -259,6 +259,91 @@ public class OfficeStateTests
         Assert.Equal(2, sessions.Count);
         Assert.Equal(ActorState.Library, Session(1).State);
         Assert.Equal(ActorState.Computer, Session(2).State);
+    }
+
+    [Theory]
+    [InlineData("WebSearch", ActorState.Library, ActorActivity.Web)]
+    [InlineData("WebFetch", ActorState.Library, ActorActivity.Web)]
+    [InlineData("mcp__tfs__get_pull_request", ActorState.Computer, ActorActivity.Mcp)]
+    [InlineData("Read", ActorState.Library, null)]
+    [InlineData("Bash", ActorState.Computer, null)]
+    public void Tool_sets_the_activity_beside_the_state(string tool, string state, string? activity)
+    {
+        _state.Apply(1, Ev("PreToolUse", tool: tool), T0);
+        Assert.Equal((state, activity), (Session().State, Session().Activity));
+
+        _state.Apply(1, Ev("PostToolUse", tool: tool), T0);
+        Assert.Equal((ActorState.Thinking, (string?)null), (Session().State, Session().Activity));
+    }
+
+    [Fact]
+    public void Subagent_has_its_own_activity_and_signals()
+    {
+        _state.Apply(1, Ev("SubagentStart", agentId: "a1"), T0);
+        _state.Apply(1, Ev("PreToolUse", tool: "WebFetch", agentId: "a1"), T0);
+        Assert.Equal(ActorActivity.Web, Subagent().Activity);
+        Assert.Null(Session().Activity);
+
+        _state.Apply(1, Ev("PostToolUseFailure", tool: "WebFetch", agentId: "a1"), T0);
+        Assert.Equal((ActorSignal.ToolFailed, 1), (Subagent().Signal, Subagent().SignalSeq));
+        Assert.Equal(0, Session().SignalSeq);
+    }
+
+    [Fact]
+    public void PreCompact_tidies_up_until_the_next_event()
+    {
+        _state.Apply(1, Ev("PreCompact"), T0);
+        Assert.Equal((ActorState.Thinking, ActorActivity.Compact), (Session().State, Session().Activity));
+
+        _state.Apply(1, Ev("SessionStart"), T0);
+        Assert.Equal((ActorState.Idle, (string?)null), (Session().State, Session().Activity));
+    }
+
+    [Fact]
+    public void StopFailure_ends_the_turn_as_blocked_and_removes_subagents()
+    {
+        _state.Apply(1, Ev("SubagentStart", agentId: "a1"), T0);
+        _state.Apply(1, Ev("StopFailure"), T0);
+
+        Assert.Equal((ActorState.Idle, ActorActivity.Blocked), (Session().State, Session().Activity));
+        Assert.Equal(0, Session().SignalSeq);
+        Assert.Empty(_state.Live().Item2);
+
+        _state.Apply(1, Ev("Notification", notification: "idle_prompt"), T0);
+        Assert.Equal(ActorActivity.Blocked, Session().Activity);
+
+        _state.Apply(1, Ev("UserPromptSubmit"), T0);
+        Assert.Null(Session().Activity);
+    }
+
+    [Fact]
+    public void Every_failed_tool_is_a_new_signal_even_when_nothing_else_changes()
+    {
+        _state.Apply(1, Ev("PostToolUseFailure", tool: "Bash"), T0);
+        var deltas = _state.Apply(1, Ev("PostToolUseFailure", tool: "Bash"), T0);
+
+        var d = Assert.IsType<SessionUpdated>(Assert.Single(deltas));
+        Assert.Equal((ActorSignal.ToolFailed, 2), (d.Session.Signal, d.Session.SignalSeq));
+    }
+
+    [Fact]
+    public void Stop_signals_a_finished_turn_only_once()
+    {
+        _state.Apply(1, Ev("UserPromptSubmit"), T0);
+        _state.Apply(1, Ev("Stop"), T0);
+        Assert.Equal((ActorSignal.TurnDone, 1), (Session().Signal, Session().SignalSeq));
+
+        Assert.Empty(_state.Apply(1, Ev("Stop"), T0));
+    }
+
+    [Fact]
+    public void TaskCompleted_signals_without_changing_what_the_session_does()
+    {
+        _state.Apply(1, Ev("PreToolUse", tool: "mcp__x__y"), T0);
+        _state.Apply(1, Ev("TaskCompleted"), T0);
+
+        Assert.Equal((ActorState.Computer, ActorActivity.Mcp), (Session().State, Session().Activity));
+        Assert.Equal((ActorSignal.TaskDone, 1), (Session().Signal, Session().SignalSeq));
     }
 
     [Fact]

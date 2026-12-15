@@ -54,6 +54,8 @@ export interface KitchenArea {
   table: Point
   chairs: Point[]
   counter: Point
+  /** Where people stand with their coffee: by the machine and around the table, facing it. */
+  coffeeSpots: Spot[]
 }
 
 export interface OfficeLayout {
@@ -249,12 +251,20 @@ export function computeLayout(deskCount: number): OfficeLayout {
   const front = depth / 2
   const right = width / 2
   const table: Point = [round(right - 1.9), round(front - 1.5)]
+  const counter: Point = [round(right - 0.4), round(front - 2)]
+  const towards = (position: Point, to: Point): Spot => ({ position, facing: round(Math.atan2(to[0] - position[0], to[1] - position[1])) })
   const kitchen: KitchenArea = {
     min: [round(right - KITCHEN_WIDTH), round(front - FRONT_DEPTH)],
     max: [round(right), round(front)],
     table,
     chairs: [offset(table, -0.85, 0), offset(table, 0.85, 0), offset(table, 0, -0.85), offset(table, 0, 0.85)],
-    counter: [round(right - 0.4), round(front - 2)],
+    counter,
+    coffeeSpots: [
+      towards([round(right - 1.15), round(front - 2.75)], counter),
+      towards([round(right - 2.6), round(front - 2.75)], table),
+      towards([round(right - 3.3), round(front - 1.9)], table),
+      towards([round(right - 3.3), round(front - 1)], table),
+    ],
   }
 
   // Floor plants stand where nobody walks or stands: the back corners, the island ends on the line where

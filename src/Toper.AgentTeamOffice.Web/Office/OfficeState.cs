@@ -7,13 +7,27 @@ namespace Toper.AgentTeamOffice.Web.Office;
 /// </summary>
 public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options)
 {
+    /// <summary>What a session or a subagent does now and what last happened to it.</summary>
+    private sealed class Doing(string state)
+    {
+        public string State { get; private set; } = state;
+        public string? Activity { get; private set; }
+        public string? Signal { get; private set; }
+        public int SignalSeq { get; private set; }
+
+        public void Set(string state, string? activity = null) => (State, Activity) = (state, activity);
+
+        public void Send(string signal) => (Signal, SignalSeq) = (signal, SignalSeq + 1);
+    }
+
     private sealed class SessionRec(int userId, string sessionId)
     {
         public string Key { get; } = $"{userId}:{sessionId}";
-        public string State = ActorState.Idle;
+        public Doing Doing { get; } = new(ActorState.Idle);
         public DateTimeOffset LastEventAt;
 
-        public SessionView ToView() => new(Key, userId, sessionId, State, LastEventAt);
+        public SessionView ToView() => new(Key, userId, sessionId, Doing.State, LastEventAt,
+            Doing.Activity, Doing.Signal, Doing.SignalSeq);
     }
 
     private sealed class SubagentRec(SessionRec session, int userId, string agentId)
@@ -21,10 +35,11 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
         public string Key { get; } = $"{session.Key}:{agentId}";
         public string SessionKey { get; } = session.Key;
         public string? AgentType;
-        public string State = ActorState.Thinking;
+        public Doing Doing { get; } = new(ActorState.Thinking);
         public DateTimeOffset LastEventAt;
 
-        public SubagentView ToView() => new(Key, SessionKey, userId, agentId, AgentType, State, LastEventAt);
+        public SubagentView ToView() => new(Key, SessionKey, userId, agentId, AgentType, Doing.State, LastEventAt,
+            Doing.Activity, Doing.Signal, Doing.SignalSeq);
     }
 
     private readonly object _gate = new();
@@ -83,7 +98,7 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
             }
             else
             {
-                ApplyTargetState(e, ref session.State);
+                ApplyTargetState(e, session.Doing);
             }
 
             if (before is null || Differs(before, session.ToView()))
@@ -104,7 +119,7 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
             foreach (var session in _sessions.Values.OrderBy(s => s.Key, StringComparer.Ordinal).ToList())
             {
                 var age = now - session.LastEventAt;
-                var removeSession = session.State == ActorState.Idle && age >= idle;
+                var removeSession = session.Doing.State == ActorState.Idle && age >= idle;
 
                 foreach (var sub in SubagentsOf(session.Key))
                 {
@@ -120,9 +135,9 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
                     _sessions.Remove(session.Key);
                     deltas.Add(new SessionRemoved(session.Key));
                 }
-                else if (session.State != ActorState.Idle && age >= active)
+                else if (session.Doing.State != ActorState.Idle && age >= active)
                 {
-                    session.State = ActorState.Idle;
+                    session.Doing.Set(ActorState.Idle);
                     deltas.Add(new SessionUpdated(session.ToView()));
                 }
             }
@@ -167,14 +182,18 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
         }
     }
 
-    // Stop / SessionStart / idle_prompt are session-level even when the event carries an AgentId.
+    // Stop / StopFailure / SessionStart / idle_prompt are session-level even when the event carries an AgentId.
     private static bool IsSessionLevel(HookEvent e) =>
-        e.Event is "SessionStart" or "Stop"
+        e.Event is "SessionStart" or "Stop" or "StopFailure"
         || (e.Event == "Notification" && e.NotificationType == "idle_prompt");
 
     private void ApplySessionEvent(HookEvent e, SessionRec session, List<OfficeDelta> deltas)
     {
-        session.State = ActorState.Idle;
+        if (e.Event == "Stop" && session.Doing.State != ActorState.Idle) session.Doing.Send(ActorSignal.TurnDone);
+        // "Waiting for input" says nothing new about a turn that ended with an API error.
+        var blocked = e.Event == "StopFailure"
+            || (e.Event == "Notification" && session.Doing.Activity == ActorActivity.Blocked);
+        session.Doing.Set(ActorState.Idle, blocked ? ActorActivity.Blocked : null);
         if (e.Event != "SessionStart") RemoveSubagentsOf(session.Key, deltas);
     }
 
@@ -191,34 +210,43 @@ public sealed class OfficeState(ToolClassifier classifier, OfficeOptions options
 
         sub!.LastEventAt = now;
         if (!string.IsNullOrEmpty(e.AgentType)) sub.AgentType = e.AgentType;
-        ApplyTargetState(e, ref sub.State);
+        ApplyTargetState(e, sub.Doing);
 
         if (before is null || Differs(before, sub.ToView()))
             deltas.Add(new SubagentUpdated(sub.ToView()));
     }
 
-    private void ApplyTargetState(HookEvent e, ref string state)
+    private void ApplyTargetState(HookEvent e, Doing doing)
     {
         switch (e.Event)
         {
+            case "PostToolUseFailure":
+                doing.Set(ActorState.Thinking);
+                doing.Send(ActorSignal.ToolFailed);
+                break;
             case "UserPromptSubmit":
             case "PostToolUse":
-            case "PostToolUseFailure":
             case "SubagentStart":
-                state = ActorState.Thinking;
+                doing.Set(ActorState.Thinking);
+                break;
+            case "PreCompact":
+                doing.Set(ActorState.Thinking, ActorActivity.Compact);
+                break;
+            case "TaskCompleted":
+                doing.Send(ActorSignal.TaskDone);
                 break;
             case "PreToolUse":
                 switch (classifier.Classify(e.Tool))
                 {
-                    case ToolActivity.Library: state = ActorState.Library; break;
-                    case ToolActivity.Computer: state = ActorState.Computer; break;
+                    case ToolActivity.Library: doing.Set(ActorState.Library, ToolClassifier.ActivityOf(e.Tool)); break;
+                    case ToolActivity.Computer: doing.Set(ActorState.Computer, ToolClassifier.ActivityOf(e.Tool)); break;
                 }
                 break;
             case "PermissionRequest":
-                state = ActorState.Waiting;
+                doing.Set(ActorState.Waiting);
                 break;
             case "Notification" when e.NotificationType == "permission_prompt":
-                state = ActorState.Waiting;
+                doing.Set(ActorState.Waiting);
                 break;
         }
     }
