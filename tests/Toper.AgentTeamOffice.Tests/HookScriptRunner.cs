@@ -21,8 +21,8 @@ internal static class HookScriptRunner
     /// <summary>Variables of the manual setup and of the plugin that must not leak in from the test machine.</summary>
     private static readonly string[] IsolatedVariables =
     [
-        "ATO_URL", "ATO_KEY", "ATO_DRY_RUN", "ATO_SEND_TITLE",
-        "CLAUDE_PLUGIN_DATA", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_OPTION_DISPLAY_NAME", "CLAUDE_PLUGIN_OPTION_SEND_TITLE",
+        "ATO_URL", "ATO_KEY", "ATO_DRY_RUN",
+        "CLAUDE_PLUGIN_DATA", "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_OPTION_DISPLAY_NAME",
         "ATO_PLUGIN_CONFIG", "ATO_OPEN_WITH",
     ];
 
@@ -44,7 +44,7 @@ internal static class HookScriptRunner
         _ => throw new ArgumentOutOfRangeException(nameof(script)),
     };
 
-    /// <param name="prependPath">Directory to put first on PATH (e.g. one with a fake <c>git</c>).</param>
+    /// <param name="prependPath">Directory to put first on PATH (e.g. one with a fake <c>claude</c>).</param>
     /// <param name="args">Arguments of the script (plugin modes: <c>enroll</c>, <c>open</c>, <c>name &lt;imie&gt;</c>).</param>
     /// <param name="scriptDir">Directory holding a copy of the script to run instead of <c>hooks/</c>.</param>
     public static async Task<HookRun> RunAsync(string script, string stdin, IDictionary<string, string>? env = null,
@@ -120,8 +120,6 @@ internal static class HookScriptRunner
         return new HookRun(process.ExitCode, await stdout, await stderr, sw.Elapsed, stdinBroken);
     }
 
-    public static bool HasGit => FindOnPath(OperatingSystem.IsWindows() ? "git.exe" : "git") is not null;
-
     public static Dictionary<string, string> DryRun => new() { ["ATO_DRY_RUN"] = "1" };
 
     private static string? Existing(string path) => File.Exists(path) ? path : null;
@@ -155,9 +153,6 @@ public sealed class HookScriptDataAttribute : DataAttribute
 
     public bool WithFixtures { get; set; }
 
-    /// <summary>Also skip when <c>git</c> is not on PATH.</summary>
-    public bool RequiresGit { get; set; }
-
     /// <summary>Skip on Windows (the plugin runs the ps1 variant there; the sh variant is a no-op).</summary>
     public bool UnixOnly { get; set; }
 
@@ -166,7 +161,6 @@ public sealed class HookScriptDataAttribute : DataAttribute
         get => base.Skip
             ?? (UnixOnly && OperatingSystem.IsWindows() ? $"{_script} plugin mode is a no-op on Windows"
                 : HookScriptRunner.Interpreter(_script) is null ? $"Interpreter for {_script} not available"
-                : RequiresGit && !HookScriptRunner.HasGit ? "git not available"
                 : null)!;
         set => base.Skip = value;
     }

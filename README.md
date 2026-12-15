@@ -92,15 +92,14 @@ Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa
 - typ zdarzenia
 - identyfikator sesji i subagenta, typ subagenta
 - **nazwa** narzędzia (np. `Grep`)
-- **ostatni człon** katalogu (np. `api`)
-- gałąź gita
-- tytuł sesji nadany przez Claude Code (może streszczać pierwszy prompt; `ATO_SEND_TITLE=0` go wyłącza)
 
 </td><td>
 
 - treść promptów i odpowiedzi
 - argumenty narzędzi (`tool_input`) i ich wyniki
-- pełne ścieżki plików
+- nazwa katalogu i ścieżki plików
+- gałąź gita
+- tytuł sesji
 - komendy shella
 - treść kodu
 - ścieżka do transkryptu
@@ -108,9 +107,7 @@ Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa
 </td></tr>
 </table>
 
-Katalog, gałąź i tytuł sesji skrypt nadal wysyła, ale serwer je od razu odrzuca: nie zapamiętuje ich i nie przekazuje do przeglądarek.
-
-Kto nie chce wysyłać tytułu sesji, dopisuje w `env` w `~/.claude/settings.json` zmienną `"ATO_SEND_TITLE": "0"` (domyślnie nieustawiona, czyli tytuł jest wysyłany; serwer jej nie generuje).
+Skrypty hooka starsze niż 1.1.0 (plugin starszy niż 1.1.0) wysyłają jeszcze nazwę katalogu, gałąź i tytuł sesji. Serwer od razu je odrzuca: nie zapamiętuje ich i nie przekazuje do przeglądarek.
 
 Do tego: tylko HTTPS (skrypt hooka nie wyśle klucza zwykłym HTTP do innego hosta niż `localhost` / `127.0.0.1` / `::1`), klucze i hasła przechowywane wyłącznie jako hashe, cała strona za logowaniem, zmiana lub reset hasła kończy pozostałe sesje, limity prób logowania i zapytań.
 
@@ -253,7 +250,7 @@ Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB
 
 Hook działa asynchronicznie i milczy przy błędach, więc wyłączony serwer nie spowalnia Claude Code. Klucz możesz w każdej chwili unieważnić w „Mój profil”.
 
-Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, ostatni człon katalogu, gałąź, tytuł sesji) i nic poza nią. Tytuł sesji nadaje Claude Code i może on streszczać pierwszy prompt: żeby go nie wysyłać, dopisz w `env` zmienną `"ATO_SEND_TITLE": "0"`.
+Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, rodzaj powiadomienia) i nic poza nią.
 
 ### Instalacja przez plugin `biuro`
 
@@ -264,7 +261,6 @@ Zamiast kroków powyżej możesz zainstalować plugin `biuro` z firmowego katalo
 3. **`/biuro:otworz`** otwiera biuro w przeglądarce, od razu zalogowane na Twoje konto (jednorazowy link, nie pojawia się w rozmowie).
 4. **`/biuro:imie <nowe imię>`** zmienia imię w biurze. Biurko, klucz i sesje zostają.
 
-- Tytuł sesji wyłączysz w opcjach pluginu (`/plugin` → `biuro` → Configure options → „Wysyłaj tytuł sesji”).
 - Jeśli masz też ręczną konfigurację (`ATO_URL` / `ATO_KEY` w `settings.json`), ma ona pierwszeństwo: plugin niczego nie wysyła i nie musisz jej usuwać, ale zdarzenia idą ręczną ścieżką, na Twoje dotychczasowe konto.
 - Odinstalowanie pluginu usuwa klucz z Twojego komputera. Konto w biurze zostaje, a admin może je zablokować.
 
@@ -277,7 +273,6 @@ Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej 
 | Pytanie | Wynik |
 |---|---|
 | (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | Działa: komenda z konfiguracji uruchamia `ato-hook.ps1`, zdarzenia docierają do serwera. |
-| (b) Czy `session_title` przychodzi w `UserPromptSubmit` (brak = pusty tytuł) | W trybie `claude -p` nie przychodzi. Serwer i tak odrzuca tytuł. Sesja interaktywna: do potwierdzenia. Tytuł nadaje Claude Code i może on streszczać pierwszy prompt (sam prompt nie jest wysyłany); `ATO_SEND_TITLE=0` wyłącza wysyłanie tytułu. |
 | (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | Tak: subagent pojawia się jako „Imię · Explore”, jego narzędzia zmieniają jego stan (Glob/Grep → biblioteka, Bash → komputer), `SubagentStop` go usuwa. |
 | (d) Jakie wartości przyjmuje `notification_type` | Nie wystąpiło w teście (`claude -p` nie pyta o zgodę); obsługiwane `permission_prompt` i `idle_prompt`. |
 | (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | Start skryptu ok. 0,3 s; delta na żywo ok. 1–2 s po zdarzeniu. Odczyty trwają ok. 0,1 s, dlatego frontend wygładza krótkie wizyty w bibliotece. |

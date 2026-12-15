@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
@@ -15,7 +14,7 @@ namespace Toper.AgentTeamOffice.Tests;
 public class HookScriptTests
 {
     private static readonly HashSet<string> AllowedFields =
-        ["protocol", "event", "sessionId", "agentId", "agentType", "tool", "notificationType", "folder", "branch", "title", "ts", "client"];
+        ["protocol", "event", "sessionId", "agentId", "agentType", "tool", "notificationType", "ts", "client"];
 
     private static async Task<JsonElement> DryRunAsync(string script, string stdin)
     {
@@ -39,7 +38,7 @@ public class HookScriptTests
         Assert.Equal(0, run.ExitCode);
         Assert.Equal("", run.Stderr);
         Assert.DoesNotContain("SECRET", run.Stdout);
-        Assert.DoesNotContain("Projekty", run.Stdout); // only the last segment of cwd may leave the machine
+        Assert.DoesNotContain("Projekty", run.Stdout); // nothing of cwd may leave the machine
         var payload = JsonDocument.Parse(run.Stdout).RootElement;
         Assert.All(payload.EnumerateObject(), p => Assert.Contains(p.Name, AllowedFields));
     }
@@ -57,82 +56,63 @@ public class HookScriptTests
         Assert.Equal("Grep", Field(payload, "tool"));
         Assert.Equal("agent-7f3a", Field(payload, "agentId"));
         Assert.Equal("Explore", Field(payload, "agentType"));
-        Assert.Equal("api", Field(payload, "folder"));
-        Assert.Equal($"{script}/1.0.0", Field(payload, "client"));
+        Assert.Equal($"{script}/1.1.0", Field(payload, "client"));
         var ts = DateTimeOffset.Parse(Field(payload, "ts")!, CultureInfo.InvariantCulture);
         Assert.InRange(ts, DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddMinutes(1));
         Assert.False(payload.TryGetProperty("tool_input", out _));
-        Assert.False(payload.TryGetProperty("branch", out _)); // branch only for SessionStart / UserPromptSubmit
         Assert.False(payload.TryGetProperty("notificationType", out _));
 
         var notification = await DryRunAsync(script, Fixture("notification-permission"));
         Assert.Equal("Notification", Field(notification, "event"));
         Assert.Equal("permission_prompt", Field(notification, "notificationType"));
-        Assert.False(notification.TryGetProperty("title", out _));
     }
 
     [Theory]
     [HookScriptData(Ps1)]
     [HookScriptData(Sh)]
-    public async Task Title_only_from_session_title(string script)
+    public async Task Folder_branch_and_title_never_leave_the_machine(string script)
     {
-        var withTitle = await DryRunAsync(script, Fixture("prompt-with-title"));
-        var withoutTitle = await DryRunAsync(script, Fixture("prompt-without-title"));
-
-        Assert.Equal("Naprawa logowania", Field(withTitle, "title"));
-        Assert.False(withoutTitle.TryGetProperty("title", out _));
-    }
-
-    [Theory]
-    [HookScriptData(Ps1)]
-    [HookScriptData(Sh)]
-    public async Task Folder_is_last_segment_with_polish_chars(string script)
-    {
-        var payload = await DryRunAsync(script, Fixture("polish-path"));
-        Assert.Equal("api", Field(payload, "folder"));
-
-        var polishLast = await DryRunAsync(script, Fixture("polish-path").Replace("\\\\api\\\\", ""));
-        Assert.Equal("Zażółć gęślą", Field(polishLast, "folder"));
-    }
-
-    [Theory]
-    [HookScriptData(Ps1)]
-    [HookScriptData(Sh)]
-    public async Task Non_git_folder_has_no_branch(string script)
-    {
-        var payload = await DryRunAsync(script, Fixture("non-git"));
-
-        Assert.Equal("ato-not-a-repo", Field(payload, "folder"));
-        Assert.False(payload.TryGetProperty("branch", out _));
-    }
-
-    [Theory]
-    [HookScriptData(Ps1, RequiresGit = true)]
-    [HookScriptData(Sh, RequiresGit = true)]
-    public async Task Branch_is_read_from_git_repo(string script)
-    {
+        // A real repository, so that a branch could be read.
         var repo = Directory.CreateTempSubdirectory("ato-hook-repo-");
         try
         {
-            Git(repo.FullName, "init", "-q");
-            Git(repo.FullName, "symbolic-ref", "HEAD", "refs/heads/feature/łódź");
-            var stdin = JsonSerializer.Serialize(new
+            Directory.CreateDirectory(Path.Combine(repo.FullName, ".git", "objects"));
+            Directory.CreateDirectory(Path.Combine(repo.FullName, ".git", "refs"));
+            await File.WriteAllTextAsync(Path.Combine(repo.FullName, ".git", "HEAD"), "ref: refs/heads/tajna-galaz\n");
+            foreach (var name in new[] { "SessionStart", "UserPromptSubmit", "PreToolUse" })
             {
-                session_id = "sess-git",
-                cwd = repo.FullName,
-                hook_event_name = "UserPromptSubmit",
-                prompt = "SECRET_PROMPT",
-            });
+                var payload = await DryRunAsync(script, JsonSerializer.Serialize(new
+                {
+                    session_id = "sess-git",
+                    session_title = "Naprawa logowania",
+                    cwd = repo.FullName,
+                    hook_event_name = name,
+                }));
 
-            var payload = await DryRunAsync(script, stdin);
-
-            Assert.Equal("feature/łódź", Field(payload, "branch"));
-            Assert.Equal(repo.Name, Field(payload, "folder"));
+                Assert.Equal(name, Field(payload, "event"));
+                Assert.All(payload.EnumerateObject(), p => Assert.Contains(p.Name, AllowedFields));
+                var text = payload.GetRawText();
+                Assert.DoesNotContain(repo.Name, text);
+                Assert.DoesNotContain("tajna-galaz", text);
+                Assert.DoesNotContain("Naprawa", text);
+            }
         }
         finally
         {
             repo.Delete(recursive: true);
         }
+    }
+
+    [Theory]
+    [HookScriptData(Ps1)]
+    [HookScriptData(Sh)]
+    public async Task Without_an_event_name_nothing_is_printed(string script)
+    {
+        var run = await RunAsync(script, """{"session_id":"sess-x","cwd":"C:\\x"}""", DryRun);
+
+        Assert.Equal(0, run.ExitCode);
+        Assert.Equal("", run.Stdout);
+        Assert.Equal("", run.Stderr);
     }
 
     [Theory]
@@ -173,39 +153,6 @@ public class HookScriptTests
             await accepting;
             listener.Stop();
             foreach (var c in held) c.Dispose();
-        }
-    }
-
-    [Theory]
-    [HookScriptData(Ps1)]
-    [HookScriptData(Sh)]
-    public async Task Exits_0_within_5s_when_git_hangs(string script)
-    {
-        // A fake `git` first on PATH records that it ran, then sleeps 10 s.
-        var fake = Directory.CreateTempSubdirectory("ato-fake-git-");
-        try
-        {
-            var marker = WriteHangingGit(fake.FullName, script);
-            var stdin = JsonSerializer.Serialize(new
-            {
-                session_id = "sess-slow-git",
-                cwd = fake.FullName,
-                hook_event_name = "SessionStart",
-                prompt = "SECRET_PROMPT",
-            });
-
-            var run = await RunAsync(script, stdin, prependPath: fake.FullName);
-
-            Assert.Equal(0, run.ExitCode);
-            Assert.Equal("", run.Stdout);
-            Assert.Equal("", run.Stderr);
-            Assert.True(run.Elapsed <= TimeSpan.FromSeconds(5.5), $"took {run.Elapsed.TotalSeconds:F2} s");
-            Assert.True(File.Exists(marker), "the fake git was not invoked");
-        }
-        finally
-        {
-            // best effort: an orphaned sleep of the fake may still hold the directory
-            try { fake.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
         }
     }
 
@@ -308,26 +255,6 @@ public class HookScriptTests
     [Theory]
     [HookScriptData(Ps1)]
     [HookScriptData(Sh)]
-    public async Task Title_is_left_out_when_ATO_SEND_TITLE_is_0(string script)
-    {
-        var off = await RunAsync(script, Fixture("prompt-with-title"), new Dictionary<string, string>
-        {
-            ["ATO_DRY_RUN"] = "1",
-            ["ATO_SEND_TITLE"] = "0",
-        });
-        var on = await DryRunAsync(script, Fixture("prompt-with-title")); // unset = send
-
-        Assert.Equal(0, off.ExitCode);
-        Assert.Equal("", off.Stderr);
-        var payload = JsonDocument.Parse(off.Stdout).RootElement;
-        Assert.False(payload.TryGetProperty("title", out _));
-        Assert.Equal("UserPromptSubmit", Field(payload, "event"));
-        Assert.Equal("Naprawa logowania", Field(on, "title"));
-    }
-
-    [Theory]
-    [HookScriptData(Ps1)]
-    [HookScriptData(Sh)]
     public async Task Never_sends_the_key_over_plain_http_to_a_non_loopback_host(string script)
     {
         // 127.0.0.2 routes locally like 127.0.0.1, but it is not one of the allowed loopback names
@@ -361,64 +288,5 @@ public class HookScriptTests
         {
             listener.Stop();
         }
-    }
-
-    [Theory]
-    [HookScriptData(Ps1)]
-    public async Task Exits_within_5_5s_when_both_git_and_server_hang(string script)
-    {
-        var fake = Directory.CreateTempSubdirectory("ato-fake-git-");
-        var listener = new TcpListener(IPAddress.Loopback, 0);
-        listener.Start();
-        try
-        {
-            var marker = WriteHangingGit(fake.FullName, script);
-            var stdin = JsonSerializer.Serialize(new { session_id = "sess-slow", cwd = fake.FullName, hook_event_name = "SessionStart" });
-
-            var run = await RunAsync(script, stdin, new Dictionary<string, string>
-            {
-                ["ATO_URL"] = $"http://127.0.0.1:{((IPEndPoint)listener.LocalEndpoint).Port}",
-                ["ATO_KEY"] = "ato_abcdefgh_secret",
-            }, prependPath: fake.FullName);
-
-            Assert.Equal(0, run.ExitCode);
-            Assert.True(File.Exists(marker), "the fake git was not invoked");
-            Assert.True(listener.Pending(), "the request did not reach the hanging server");
-            Assert.True(run.Elapsed <= TimeSpan.FromSeconds(5.5), $"took {run.Elapsed.TotalSeconds:F2} s");
-        }
-        finally
-        {
-            listener.Stop();
-            try { fake.Delete(recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        }
-    }
-
-    /// <summary>Writes a fake <c>git</c> that records that it ran (returns the marker path), then sleeps 10 s.</summary>
-    private static string WriteHangingGit(string dir, string script)
-    {
-        if (script == Ps1)
-        {
-            File.WriteAllText(Path.Combine(dir, "git.cmd"),
-                "@echo off\r\necho x> \"%~dp0called\"\r\nping -n 11 127.0.0.1 >nul\r\n");
-        }
-        else
-        {
-            File.WriteAllText(Path.Combine(dir, "git"),
-                "#!/bin/sh\ntouch \"$(dirname \"$0\")/called\"\nsleep 10\n");
-            if (!OperatingSystem.IsWindows())
-                File.SetUnixFileMode(Path.Combine(dir, "git"), UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        }
-        return Path.Combine(dir, "called");
-    }
-
-    private static void Git(string dir, params string[] args)
-    {
-        var psi = new ProcessStartInfo("git") { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
-        psi.ArgumentList.Add("-C");
-        psi.ArgumentList.Add(dir);
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        using var p = Process.Start(psi)!;
-        p.WaitForExit();
-        Assert.Equal(0, p.ExitCode);
     }
 }
