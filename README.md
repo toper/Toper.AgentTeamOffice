@@ -59,7 +59,7 @@ To **wizualizacja pracy agentów, a nie narzędzie do kontroli.** Nad postaciami
 - 💬 **Czat dla oglądających** po prawej stronie: każdy zalogowany może coś napisać, a reszta widzi to na żywo. Biuro pamięta ostatnie 100 wiadomości do restartu serwera.
 - 🌗 **Ciemny i jasny motyw** (przełącznik w górnym pasku, wybór zapamiętuje przeglądarka).
 
-## 🧑‍💻 Jak dołączyć
+## 👋 Jak dołączyć
 
 Adres biura i firmowego katalogu pluginów dostaniesz od administratora biura.
 
