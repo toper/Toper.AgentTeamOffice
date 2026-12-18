@@ -1,8 +1,8 @@
 <div align="center">
 
-# 🏢 Toper.AgentTeamOffice
+# 🏢 Biuro agentów
 
-**Wspólne, izometryczne biuro, które na żywo pokazuje, co robią agenci Claude Code całego zespołu.**
+**Toper.AgentTeamOffice: wspólne, izometryczne biuro w przeglądarce, które na żywo pokazuje, co robią agenci Claude Code całego zespołu.**
 
 <img src="docs/assets/office-scene.png" alt="Izometryczny widok biura w ciemnym motywie: dwanaście białych biurek z roślinami, jedenaście ma właścicieli, a tabliczki z imionami są przyklejone do bocznych desek biurek (Jarek K., Łukasz W., Paweł K., Arkadiusz G., Piotr K., Paweł M., Krzysztof G., Patrycja J., Damian T., Artur V., Rafał T.). Większość osób pisze przy komputerze, Paweł K. i Patrycja J. przeglądają regały z książkami, Piotr K. i Damian T. myślą z dymkiem z wielokropkiem, Arkadiusz G. podnosi rękę i czeka na zgodę z pomarańczowym pytajnikiem, obok Jarka stoją jego dwaj subagenci, wyglądający tak samo jak on, a na tylnej ścianie nad szafkami jest logo Pirios" width="800">
 
@@ -10,19 +10,18 @@
 
 <br>
 
-![Status](https://img.shields.io/badge/status-działa_(13%2F13)-22c55e?style=flat-square)
 ![.NET](https://img.shields.io/badge/.NET-10-512BD4?style=flat-square&logo=dotnet&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3-42b883?style=flat-square&logo=vuedotjs&logoColor=white)
 ![Three.js](https://img.shields.io/badge/Three.js-izometria-000000?style=flat-square&logo=threedotjs&logoColor=white)
 ![SignalR](https://img.shields.io/badge/SignalR-na_%C5%BCywo-0078D4?style=flat-square)
 ![Docker](https://img.shields.io/badge/Docker-jeden_kontener-2496ED?style=flat-square&logo=docker&logoColor=white)
 
-[Jak to działa](#-jak-to-działa) •
-[Prywatność](#-prywatność-przede-wszystkim) •
-[Architektura](#-architektura) •
-[Wdrożenie](#-wdrożenie) •
-[Plan prac](#-plan-prac) •
-[Dokumentacja](#-dokumentacja)
+[Co widać](#-co-widać-w-biurze) •
+[Jak dołączyć](#-jak-dołączyć) •
+[Prywatność](#-prywatność) •
+[Jak to działa](#%EF%B8%8F-jak-to-działa) •
+[Wdrożenie](#-wdrożenie-dla-administratora) •
+[Rozwój](#%EF%B8%8F-rozwój)
 
 </div>
 
@@ -30,20 +29,9 @@
 
 ## ✨ O co chodzi
 
-Każdy w zespole pracuje z Claude Code i każdy ma swoich agentów i subagentów. Toper.AgentTeamOffice zbiera to w **jednym biurze w przeglądarce**:
+Coraz więcej osób pracuje z Claude Code, często z kilkoma agentami i subagentami naraz. Biuro agentów pokazuje to w jednym miejscu: każda osoba ma swoje biurko, a jej postać na bieżąco odgrywa to, co robi jej agent. Pisze, czyta, szuka w internecie, czeka na zgodę albo odpoczywa po skończonej turze.
 
-- 🪑 **Każdy ma swoje biurko** z tabliczką z imieniem na bocznej desce (do przeczytania po przybliżeniu). Puste biurko oznacza, że tej osoby dziś nie ma.
-- 🏗️ **Biuro rośnie razem z zespołem:** na starcie ma 4 pary biurek, a gdy wszystkie są zajęte, kolejna osoba dostaje biurko w nowej parze i biuro dobudowuje się u wszystkich na żywo. Nad postaciami widać tylko imiona (u subagentów: typ agenta).
-- 🧑‍💻 **Realistyczna postać na krążku w kolorze danej osoby** pokazuje, co w tej chwili robi jej Claude Code: pisze, chodzi do regałów i czyta, myśli, czeka na zgodę z podniesioną ręką albo odpoczywa rozsiadła na krześle.
-- 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 30 (15 kobiet, 15 mężczyzn, stroje biurowe i codzienne); admin może ją zmienić w panelu. Zmianę od razu widać u wszystkich. Kto nie wybrał, ma postać domyślną (mężczyzna w białej koszuli).
-- 🧑‍🤝‍🧑 **Subagenci pojawiają się jako mniejsze klony postaci swojego właściciela** (nad głową typ, np. „Explore”) na łuku za krzesłem, chodzą do biblioteczki i wracają.
-- 🤫 **Nie widać, nad czym kto pracuje:** katalogu, gałęzi ani tytułu sesji serwer nie zapisuje i nikomu nie pokazuje.
-- 💬 **Czat dla oglądających** po prawej stronie biura: każdy zalogowany (także wspólne konto podglądu – z własnym podpisem, oznaczony jako „gość”) może coś napisać, inni widzą to na żywo; serwer trzyma w pamięci ostatnie 100 wiadomości (znikają po restarcie), limit 500 znaków i 1 wiadomość na sekundę na osobę, panel można zwinąć.
-- 🌗 **Ciemny i jasny motyw** (domyślnie ciemny, przełącznik w górnym pasku, wybór zapamiętany w przeglądarce), krój Plus Jakarta Sans dołączony do aplikacji.
-- 🔖 **Wersja builda w stopce** (np. „Pirios · wersja 2026.12.10-1432”: data i godzina budowania).
-- 🔒 **Promptów nie widać.** Nigdy nie opuszczają komputera członka zespołu.
-
-Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. Koledzy podpinają swoje Claude Code jednym wpisem w `settings.json`.
+To **wizualizacja pracy agentów, a nie narzędzie do kontroli.** Nad postaciami widać tylko imiona. Biuro nie wie, nad jakim projektem ktoś pracuje, i nie dostaje treści promptów, kodu ani komend (szczegóły w sekcji [Prywatność](#-prywatność)).
 
 ## 🎭 Co widać w biurze
 
@@ -64,7 +52,88 @@ Aplikację hostujesz u siebie, w jednym kontenerze Docker pod własną domeną. 
 | 💤 | **rozkłada ręce, potem dymek „zzz”** | turę przerwał błąd API albo limit |
 | 🚪 | **wchodzi / wychodzi drzwiami** | sesja się zaczyna / kończy (albo wygasa po dłuższej ciszy) |
 
-Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku. Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`.
+- 🪑 **Każdy ma swoje biurko** z tabliczką z imieniem na bocznej desce (widać ją po przybliżeniu). Puste biurko oznacza, że tej osoby dziś nie ma. Gdy wszystkie biurka są zajęte, biuro dobudowuje kolejną parę u wszystkich na żywo.
+- 👤 **Każdy wybiera swoją postać** w „Mój profil” spośród 30 (15 kobiet i 15 mężczyzn, w strojach biurowych i codziennych). Zmianę od razu widać u wszystkich.
+- 🧑‍🤝‍🧑 **Subagenci to mniejsze klony postaci swojego właściciela.** Stoją za jego krzesłem, nad głową mają typ agenta (np. „Explore”). Przy biurku widać do 5 subagentów, resztę jako odznakę `+N`. Kilka równoległych sesji jednej osoby to pomocnicy przy jej biurku.
+- 🚪 **Zostawiona sesja w końcu wychodzi z biura.** Gdy z sesji długo nie przychodzą żadne zdarzenia, postać przechodzi w spoczynek, a potem wychodzi. Wraca przy pierwszej akcji agenta.
+- 💬 **Czat dla oglądających** po prawej stronie: każdy zalogowany może coś napisać, a reszta widzi to na żywo. Biuro pamięta ostatnie 100 wiadomości do restartu serwera.
+- 🌗 **Ciemny i jasny motyw** (przełącznik w górnym pasku, wybór zapamiętuje przeglądarka).
+
+## 👋 Jak dołączyć
+
+Adres biura i firmowego katalogu pluginów dostaniesz od administratora biura.
+
+### Plugin `biuro` (zalecane)
+
+Plugin sam zakłada konto i klucz oraz podpina hooki. Wystarczy go zainstalować.
+
+1. W Claude Code dodaj firmowy katalog pluginów (`/plugin marketplace add <adres katalogu>`), jeśli jeszcze go nie masz.
+2. Zainstaluj plugin: `/plugin install biuro@pirios-plugins`. Claude Code zapyta o **imię widoczne w biurze**.
+3. Uruchom Claude Code ponownie. Przy pierwszym starcie plugin rejestruje Cię w biurze i pokazuje komunikat „Zarejestrowano w biurze jako <imię>”. Gdy rejestracja się nie uda, zobaczysz powód. Gdy serwer nie odpowiada, plugin milczy i próbuje przy kolejnej sesji.
+
+Polecenia pluginu:
+
+| Polecenie | Co robi |
+|---|---|
+| `/biuro:otworz` | otwiera biuro w przeglądarce, od razu zalogowane na Twoje konto (jednorazowy link, nie pojawia się w rozmowie) |
+| `/biuro:imie <nowe imię>` | zmienia imię w biurze; biurko, klucz i sesje zostają |
+
+Aktualizacja do nowej wersji (potem nowa sesja Claude Code):
+
+```bash
+claude plugin marketplace update pirios-plugins
+claude plugin update biuro@pirios-plugins
+```
+
+- Jeśli masz też ręczną konfigurację (`ATO_URL` / `ATO_KEY` w `settings.json`), ma ona pierwszeństwo: plugin niczego nie wysyła, a zdarzenia idą ręczną ścieżką na Twoje dotychczasowe konto.
+- Odinstalowanie pluginu (`claude plugin uninstall biuro@pirios-plugins`) usuwa klucz z Twojego komputera. Konto w biurze zostaje, a administrator może je zablokować.
+
+### Ręczna konfiguracja (bez pluginu)
+
+1. Dostań od administratora **login i hasło** i zaloguj się na stronie biura.
+2. Wejdź w **Mój profil**, utwórz **klucz** (pokazany jest tylko raz) i wybierz system (Windows albo macOS/Linux). Strona wygeneruje fragment `settings.json` i link do skryptu hooka.
+3. Pobierz skrypt (`ato-hook.ps1` albo `ato-hook.sh`) do `~/.claude/hooks/` (Windows: `C:\Users\<UŻYTKOWNIK>\.claude\hooks\`). Wersja bash wymaga `curl` oraz `jq` albo `python3`.
+4. Scal wygenerowany fragment z `~/.claude/settings.json`: wpisy z `env` (adres i klucz) oraz `hooks` dopisz do istniejących, nie usuwając własnych hooków. Na Windowsie zamień `<UŻYTKOWNIK>` na nazwę swojego konta.
+5. **Uruchom ponownie Claude Code.** Po pierwszej akcji agenta Twoja postać pojawi się przy biurku.
+
+Klucz możesz w każdej chwili unieważnić w „Mój profil”.
+
+### Tylko popatrzeć
+
+Do oglądania biura bez instalowania czegokolwiek służy wspólne konto podglądu (dane dostaniesz od administratora). Widzi tylko biuro i czat. Na czacie wpisuje się własny podpis, a przy wiadomości pojawia się znaczek „gość”.
+
+## 🔒 Prywatność
+
+Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa niczego z oryginału. Dzięki temu nowe pola, które Claude Code może kiedyś dodać, i tak nie wyjdą z komputera.
+
+<table>
+<tr><th>✅ Wysyłane</th><th>❌ Nigdy niewysyłane</th></tr>
+<tr><td>
+
+- typ zdarzenia (np. „agent użył narzędzia”)
+- identyfikator sesji i subagenta, typ subagenta
+- **nazwa** narzędzia (np. `Grep`)
+- rodzaj powiadomienia (np. prośba o zgodę)
+
+</td><td>
+
+- treść promptów i odpowiedzi
+- argumenty narzędzi (`tool_input`) i ich wyniki
+- nazwa katalogu i ścieżki plików
+- gałąź gita
+- tytuł sesji
+- komendy shella
+- treść kodu
+- ścieżka do transkryptu
+
+</td></tr>
+</table>
+
+- **Serwer nie prowadzi historii.** Stan biura (kto co robi) jest tylko w pamięci i znika po restarcie. W bazie są wyłącznie konta, hashe kluczy i przydział biurek.
+- **Hook nie spowalnia pracy.** Działa asynchronicznie i milczy przy błędach, więc nawet wyłączony serwer nie przeszkadza Claude Code.
+- **Bezpieczeństwo:** tylko HTTPS (skrypt nie wyśle klucza zwykłym HTTP do innego hosta niż `localhost` / `127.0.0.1` / `::1`), klucze i hasła przechowywane wyłącznie jako hashe, cała strona za logowaniem, zmiana lub reset hasła kończy pozostałe sesje, limity prób logowania i zapytań.
+
+Plugin i skrypty starsze niż 1.1.0 wysyłają jeszcze nazwę katalogu, gałąź i tytuł sesji. Serwer od razu je odrzuca: nie zapamiętuje ich i nie przekazuje do przeglądarek.
 
 ## ⚙️ Jak to działa
 
@@ -84,42 +153,7 @@ sequenceDiagram
     B->>B: postać idzie do biblioteczki 📚
 ```
 
-1. Każdy członek zespołu dostaje od admina **konto** (login i hasło do strony) i generuje sobie **klucz** dla hooków.
-2. Wkleja do `~/.claude/settings.json` gotowy fragment konfiguracji ze strony „Mój profil”.
-3. Hook działa **asynchronicznie**, więc nigdy nie spowalnia Claude Code, nawet gdy serwer jest wyłączony.
-4. Serwer zamienia zdarzenia na stany postaci i rozsyła je na żywo do wszystkich zalogowanych.
-
-## 🔒 Prywatność przede wszystkim
-
-Skrypt hooka **buduje wiadomość od zera z listy dozwolonych pól** i nie usuwa niczego z oryginału. Dzięki temu nowe pola, które Claude Code może kiedyś dodać, i tak nie wyjdą z komputera.
-
-<table>
-<tr><th>✅ Wysyłane</th><th>❌ Nigdy niewysyłane</th></tr>
-<tr><td>
-
-- typ zdarzenia
-- identyfikator sesji i subagenta, typ subagenta
-- **nazwa** narzędzia (np. `Grep`)
-
-</td><td>
-
-- treść promptów i odpowiedzi
-- argumenty narzędzi (`tool_input`) i ich wyniki
-- nazwa katalogu i ścieżki plików
-- gałąź gita
-- tytuł sesji
-- komendy shella
-- treść kodu
-- ścieżka do transkryptu
-
-</td></tr>
-</table>
-
-Skrypty hooka starsze niż 1.1.0 (plugin starszy niż 1.1.0) wysyłają jeszcze nazwę katalogu, gałąź i tytuł sesji. Serwer od razu je odrzuca: nie zapamiętuje ich i nie przekazuje do przeglądarek.
-
-Do tego: tylko HTTPS (skrypt hooka nie wyśle klucza zwykłym HTTP do innego hosta niż `localhost` / `127.0.0.1` / `::1`), klucze i hasła przechowywane wyłącznie jako hashe, cała strona za logowaniem, zmiana lub reset hasła kończy pozostałe sesje, limity prób logowania i zapytań.
-
-## 🏗️ Architektura
+Claude Code przy każdym zdarzeniu (start sesji, użycie narzędzia, prośba o zgodę, koniec tury…) uruchamia w tle skrypt hooka. Skrypt wysyła na serwer kilka dozwolonych pól. Serwer zamienia zdarzenia na stany postaci i rozsyła zmiany na żywo do wszystkich, którzy mają biuro otwarte.
 
 ```mermaid
 flowchart LR
@@ -129,8 +163,8 @@ flowchart LR
         A3[Claude Code + ato-hook]
     end
 
-    subgraph H[Host z Portainerem]
-        N[nginx<br/>TLS + WebSocket]
+    subgraph H[Serwer z Dockerem]
+        N[reverse proxy<br/>TLS + WebSocket]
         subgraph C[Kontener Toper.AgentTeamOffice]
             I[Ingest API]
             E[Silnik stanu<br/>w pamięci]
@@ -154,9 +188,9 @@ flowchart LR
 | Serwer | ASP.NET Core 10 (Minimal API), SignalR, EF Core + SQLite |
 | Biuro | Vue 3, Three.js (kamera ortograficzna = izometria), meble low-poly [Kenney](https://kenney.nl) (CC0), postacie [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) |
 | Hook | PowerShell 5.1+ (Windows) / bash + curl + jq lub python3 (macOS, Linux) |
-| Wdrożenie | jeden obraz Docker, stack w Portainerze, nginx jako reverse proxy |
+| Wdrożenie | jeden obraz Docker za reverse proxy z TLS |
 
-## 🚀 Wdrożenie
+## 🚀 Wdrożenie (dla administratora)
 
 Aplikacja to jeden kontener (ASP.NET Core + zbudowany frontend, dane w SQLite na wolumenie `/data`). Przed nią stoi reverse proxy z TLS, bo serwer **odrzuca ingest po zwykłym HTTP** (klucze API nie mogą iść otwartym tekstem).
 
@@ -238,7 +272,7 @@ Dopiero po takiej regule możesz bezpiecznie zaufać podsieci mostka w `ATO_KNOW
 
 Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB dla ingestu) jest w [`deploy/nginx/agent-team-office.conf`](deploy/nginx/agent-team-office.conf). Kontener musi być w tej samej sieci Dockera co nginx, a `ATO_KNOWN_PROXIES` ustawiasz na adres lub sieć nginx.
 
-### Kopia zapasowa i aktualizacja
+### Kopia zapasowa
 
 - Cały stan (konta, hashe kluczy, ustawienia biurek) to baza SQLite `agentteamoffice.db` (plus pliki `agentteamoffice.db-wal` i `agentteamoffice.db-shm`, jeśli istnieją) w wolumenie `agent-team-office-data` (w kontenerze `/data`). **Kopia:** zatrzymaj kontener (w Portainerze Stop albo `docker stop agent-team-office`), a potem skopiuj cały zestaw `agentteamoffice.db*`:
   `docker run --rm -v agent-team-office-data:/data -v "$PWD":/backup alpine sh -c 'cp /data/agentteamoffice.db* /backup/'`
@@ -246,80 +280,45 @@ Gotowy przykład (przekierowanie 80 → 443, WebSocket dla `/hubs/`, limit 64 kB
 - **Przywracanie:** zatrzymaj kontener, usuń z wolumenu stare `agentteamoffice.db*` i wgraj kopię (`cp` zestawu `agentteamoffice.db*` z powrotem do `/data` przez tymczasowy kontener jak wyżej; po `.backup` wystarczy sam plik `.db`), po czym uruchom kontener.
 - W tym samym wolumenie, w katalogu `dp-keys/`, leżą klucze podpisujące ciasteczka logowania: dzięki nim redeploy nie wylogowuje użytkowników. Kopiuj je razem z bazą (bez nich po przywróceniu każdy zaloguje się raz jeszcze).
 - Stan biura na żywo (kto gdzie siedzi) jest w pamięci i nie jest zapisywany: po restarcie biuro wypełnia się od nowych zdarzeń.
-- Aktualizacja: w Portainerze **Pull and redeploy** z przebudowaniem obrazu (w pliku compose celowo nie ma `pull_policy: build`, żeby dało się wdrożyć też gotowy, lokalnie zbudowany tag). Wolumen zostaje. Nasze wdrożenie buduje obraz na hoście przez API Portainera z tagiem wersji; tag wskazuje się zmienną `ATO_IMAGE` (domyślnie `agent-team-office:latest`).
 
-## 🧑‍💻 Instrukcja dla członka zespołu
+### Automatyczne aktualizacje
 
-1. Dostań od admina **login i hasło** i zaloguj się na stronie biura.
-2. Wejdź w **Mój profil**, utwórz **klucz** (pokazany jest tylko raz) i wybierz system (Windows albo macOS/Linux). Strona wygeneruje fragment `settings.json` i link do skryptu hooka.
-3. Pobierz skrypt (`ato-hook.ps1` albo `ato-hook.sh`) do `~/.claude/hooks/` (Windows: `C:\Users\<UŻYTKOWNIK>\.claude\hooks\`). Wersja bash wymaga `curl` oraz `jq` albo `python3`.
-4. Scal wygenerowany fragment z `~/.claude/settings.json`: wpisy z `env` (adres i klucz) oraz `hooks` dopisz do istniejących, nie usuwając własnych hooków. Na Windowsie zamień `<UŻYTKOWNIK>` na nazwę swojego konta.
-5. **Uruchom ponownie Claude Code.** Po pierwszej akcji agenta Twoja postać pojawi się przy biurku.
+Workflow [`.github/workflows/docker-image.yml`](.github/workflows/docker-image.yml) po każdym pushu do `main` buduje obraz i wysyła go do rejestru Dockera z tagami `latest` i `RRRR.MM.DD-HHMM`. Adres rejestru i nazwa obrazu są w zmiennych repozytorium (`REGISTRY`, `IMAGE_NAME`), dane logowania w sekretach (`REGISTRY_USERNAME`, `REGISTRY_PASSWORD`). Bez zmiennej `REGISTRY` workflow się nie uruchamia.
 
-Hook działa asynchronicznie i milczy przy błędach, więc wyłączony serwer nie spowalnia Claude Code. Klucz możesz w każdej chwili unieważnić w „Mój profil”.
+Na serwerze wystarczy kontener z obrazem `<rejestr>/agent-team-office:latest` i [watchtower](https://containrrr.dev/watchtower/), który co kilka minut pobiera nowy obraz i restartuje kontener. Wolumen z danymi zostaje.
 
-Co dokładnie jest wysyłane, a co nie: sekcja [Prywatność](#-prywatność-przede-wszystkim). Skrypt wysyła wyłącznie pola z listy dozwolonych (typ zdarzenia, identyfikatory sesji i subagenta, typ subagenta, nazwa narzędzia, rodzaj powiadomienia) i nic poza nią.
+Przy instalacji z Portainera bez rejestru: **Pull and redeploy** z przebudowaniem obrazu (w pliku compose celowo nie ma `pull_policy: build`, żeby dało się wdrożyć też gotowy, lokalnie zbudowany tag wskazany w `ATO_IMAGE`).
 
-### Instalacja przez plugin `biuro`
+### Plugin `biuro`
 
-Zamiast kroków powyżej możesz zainstalować plugin `biuro` z firmowego katalogu pluginów Claude Code (adres katalogu dostaniesz od admina). Konto, klucz i hooki plugin zakłada sam.
+Plugin zawiera kopie skryptów z `hooks/`. Po każdej zmianie w `hooks/` uruchom `tools/Sync-PluginHooks.ps1 -PluginRepo <ścieżka do klonu firmowego repozytorium pluginów>`. Skrypt kopiuje oba pliki bajt w bajt do `plugins/biuro/scripts` i przypomina o podbiciu `version` w `plugins/biuro/.claude-plugin/plugin.json`.
 
-1. Dodaj firmowy katalog pluginów i zainstaluj z niego plugin `biuro` (`/plugin`). Przy instalacji Claude Code zapyta o **imię widoczne w biurze**.
-2. Zacznij nową sesję Claude Code. Przy pierwszym starcie plugin rejestruje Cię w biurze i pokazuje komunikat „Zarejestrowano w biurze jako <imię>”. Jeśli rejestracja się nie uda (np. zły kod zespołu albo zablokowane konto), zobaczysz powód. Gdy serwer nie odpowiada, plugin milczy i próbuje przy kolejnej sesji.
-3. **`/biuro:otworz`** otwiera biuro w przeglądarce, od razu zalogowane na Twoje konto (jednorazowy link, nie pojawia się w rozmowie).
-4. **`/biuro:imie <nowe imię>`** zmienia imię w biurze. Biurko, klucz i sesje zostają.
+## 🛠️ Rozwój
 
-- Jeśli masz też ręczną konfigurację (`ATO_URL` / `ATO_KEY` w `settings.json`), ma ona pierwszeństwo: plugin niczego nie wysyła i nie musisz jej usuwać, ale zdarzenia idą ręczną ścieżką, na Twoje dotychczasowe konto.
-- Odinstalowanie pluginu usuwa klucz z Twojego komputera. Konto w biurze zostaje, a admin może je zablokować.
+Wymagane: .NET 10 SDK i Node.js.
 
-**Dla utrzymującego:** plugin zawiera kopie skryptów z `hooks/`. Po każdej zmianie w `hooks/` uruchom `tools/Sync-PluginHooks.ps1 -PluginRepo <ścieżka do klonu firmowego repozytorium pluginów>`. Skrypt kopiuje oba pliki bajt w bajt do `plugins/biuro/scripts` i przypomina o podbiciu `version` w `plugins/biuro/.claude-plugin/plugin.json`.
+```bash
+# serwer na http://localhost:5080 (tryb Development, bez wymogu HTTPS)
+ATO_ADMIN_LOGIN=admin ATO_ADMIN_PASSWORD=<min. 10 znaków> ATO_DATA_DIR="$PWD/.data" \
+  dotnet run --project src/Toper.AgentTeamOffice.Web --launch-profile http
 
-## 🔬 Zweryfikowane pola
+# frontend na http://localhost:5173 (przekierowuje /api, /hubs i /hooks na serwer)
+npm --prefix frontend ci
+npm --prefix frontend run dev
+```
 
-Sprawdzone 2026-12-10 na żywym Claude Code 2.1 (Windows 11) przeciw wdrożonej instancji za Nginx Proxy Managerem: osobny proces `claude -p` z konfiguracją z „Mój profil”, subagent Explore, odczyty, wyszukiwanie, edycja pliku i komenda w Bash.
+Testy:
 
-| Pytanie | Wynik |
-|---|---|
-| (a) Jaką powłoką Claude Code na Windows uruchamia komendy hooków; czy `powershell.exe ... -File "C:/..."` działa | Działa: komenda z konfiguracji uruchamia `ato-hook.ps1`, zdarzenia docierają do serwera. |
-| (c) Czy `agent_id` i `agent_type` są w `PreToolUse` subagenta | Tak: subagent pojawia się jako „Imię · Explore”, jego narzędzia zmieniają jego stan (Glob/Grep → biblioteka, Bash → komputer), `SubagentStop` go usuwa. |
-| (d) Jakie wartości przyjmuje `notification_type` | Nie wystąpiło w teście (`claude -p` nie pyta o zgodę); obsługiwane `permission_prompt` i `idle_prompt`. |
-| (e) Czas startu `ato-hook.ps1` i opóźnienie do zmiany stanu postaci | Start skryptu ok. 0,3 s; delta na żywo ok. 1–2 s po zdarzeniu. Odczyty trwają ok. 0,1 s, dlatego frontend wygładza krótkie wizyty w bibliotece. |
+```bash
+dotnet test                       # serwer i skrypty hooka
+npm --prefix frontend test        # frontend (Vitest)
+npm --prefix frontend run build   # sprawdzenie typów i build
+```
 
-Uwaga: w trybie `claude -p` zdarzenie `Stop` nie zdążyło dotrzeć przed zakończeniem procesu (sesja znika po `SessionEnd`); w sesji interaktywnej `Stop` przychodzi po każdej turze.
+Każda zmiana trafia do `main` przez pull request z testami i code review.
 
-## 🗺️ Plan prac
+## 🙏 Podziękowania i licencje
 
-Gotowe: **serwer, skrypty hooka i aplikacja webowa** (logowanie, profil z kluczami i konfiguracją hooków, panel admina, widok biura na żywo) oraz **scena 3D biura z postaciami na żywo** i **wdrożenie** (Docker + Portainer). Wszystkie zadania planu są zrobione.
-
-Każde zadanie to osobny PR z code review (także GitHub Copilot) i testami.
-
-| # | Zadanie | Status | PR |
-|:-:|---|:-:|:-:|
-| – | Projekt (cele, prywatność, stany, wygląd) i plan implementacji (13 zadań, TDD) | ✅ | – |
-| 1 | Szkielet solucji .NET 10, konfiguracja `ATO_*`, `/healthz` | ✅ | [#1](https://github.com/toper/Toper.AgentTeamOffice/pull/1) |
-| 2 | Baza SQLite, konta, logowanie cookie, limity prób | ✅ | [#2](https://github.com/toper/Toper.AgentTeamOffice/pull/2) |
-| 3 | Klucze API (tylko hashe) i profil | ✅ | [#3](https://github.com/toper/Toper.AgentTeamOffice/pull/3) |
-| 4 | Silnik stanu biura (osoba → sesja → subagent, wygasanie) | ✅ | [#4](https://github.com/toper/Toper.AgentTeamOffice/pull/4) |
-| 5 | Ingest zdarzeń z hooków (`POST /api/v1/events`) | ✅ | [#5](https://github.com/toper/Toper.AgentTeamOffice/pull/5) |
-| 6 | SignalR: snapshot, delty, wygasanie | ✅ | [#6](https://github.com/toper/Toper.AgentTeamOffice/pull/6) |
-| 7 | API panelu admina (użytkownicy, biurka, klucze) | ✅ | [#7](https://github.com/toper/Toper.AgentTeamOffice/pull/7), [#8](https://github.com/toper/Toper.AgentTeamOffice/pull/8) |
-| 8 | Skrypty hooka z allowlistą (PowerShell, bash) i generator konfiguracji | ✅ | [#9](https://github.com/toper/Toper.AgentTeamOffice/pull/9) |
-| 9 | Frontend: szkielet Vue 3, logowanie, magazyn biura na żywo | ✅ | [#10](https://github.com/toper/Toper.AgentTeamOffice/pull/10) |
-| 10 | Widoki „Mój profil” i „Admin” | ✅ | [#11](https://github.com/toper/Toper.AgentTeamOffice/pull/11) |
-| 11 | Scena biura 3D w izometrii (Three.js, modele Kenney) | ✅ | [#12](https://github.com/toper/Toper.AgentTeamOffice/pull/12) |
-| 12 | Postacie na żywo i animacje stanów | ✅ | [#14](https://github.com/toper/Toper.AgentTeamOffice/pull/14) |
-| 13 | Obraz Docker, stack Portainera, reverse proxy, instrukcja wdrożenia | ✅ | [#13](https://github.com/toper/Toper.AgentTeamOffice/pull/13) |
-
-## 📖 Dokumentacja
-
-- 📐 [Dokument projektowy](docs/superpowers/specs/2026-12-10-agent-team-office-design.md): po co, co i dlaczego tak
-- 🧭 [Plan implementacji](docs/superpowers/plans/2026-12-10-agent-team-office.md): zadania krok po kroku
-- 🎨 [Szkice stylu biura](docs/superpowers/specs/assets/2026-12-10-szkice-stylu-biura.html): wybrany wariant B
-
-🚀 [Wdrożenie](#-wdrożenie) i 🧑‍💻 [instrukcja dla członka zespołu](#-instrukcja-dla-członka-zespołu): kroki w tym pliku.
-
-## 🙏 Inspiracje
-
-- [Gather](https://www.gather.town/): wirtualne biuro, w którym zespół widzi się nawzajem przy biurkach.
-- [Kenney](https://kenney.nl): darmowe modele 3D mebli (CC0).
+- [Gather](https://www.gather.town/): inspiracja, wirtualne biuro, w którym zespół widzi się nawzajem przy biurkach.
+- [Kenney](https://kenney.nl): modele 3D mebli (CC0).
 - [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT) w wersji webowej [ch-bas/rocketbox-threejs](https://github.com/ch-bas/rocketbox-threejs): realistyczne postacie i ich animacje.
